@@ -1509,7 +1509,7 @@ namespace xsimd
         XSIMD_INLINE T fmod(T x, T y) noexcept
         {
             if (y == T(0.) || detail::abs_scalar(x) == detail::inf_scalar(T())
-                || detail::abs_scalar(y) == detail::inf_scalar(T()) && x != detail::inf_scalar(T()))
+                || (detail::abs_scalar(y) == detail::inf_scalar(T()) && x != detail::inf_scalar(T())))
                 return detail::nan_like_batch<T>();
             T r = x - detail::trunc_scalar(x / y) * y;
             // one correction step: the truncated quotient may be off by one

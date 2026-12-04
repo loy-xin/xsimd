@@ -25,6 +25,26 @@ function(xsimd_add_scalar_test tgt)
     add_executable(${tgt} ${ARGN})
     target_link_libraries(${tgt} PRIVATE xsimd)
     target_compile_features(${tgt} PRIVATE cxx_std_17)
+    # Same architecture setup as test_xsimd in the parent directory, so
+    # cross builds pass the right -march/-mfpu flags to these targets too.
+    if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        set(XSIMD_ARM64_BASELINE "armv8.0")
+    else()
+        set(XSIMD_ARM64_BASELINE "armv8-a")
+    endif()
+    xsimd_target_set_arch(
+        ${tgt}
+        PRIVATE
+        ARCH "${TARGET_ARCH}"
+        ARM32_BASELINE "armv7-a"
+        ARM64_BASELINE "${XSIMD_ARM64_BASELINE}"
+        LOONGARCH64_BASELINE "loongarch64"
+        PPC64_BASELINE "power8"
+        RISCV64_BASELINE "rv64gc"
+        S390X_BASELINE "z14"
+        X86_32_BASELINE "i386"
+        X86_64_BASELINE "x86-64"
+    )
     # The parent test/CMakeLists.txt already set up doctest for test_xsimd
     # (either the doctest::doctest imported target or the downloaded
     # doctest.h in the build tree); reuse exactly that setup.
@@ -69,8 +89,11 @@ if (XSIMD_SCALAR_FAST_MATH)
     target_compile_definitions(test_xsimd_scalar_batch PRIVATE XSIMD_SCALAR_FAST_MATH)
 endif()
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU")
-    if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_CROSSCOMPILING)
-        message(STATUS "test_xsimd_scalar_batch: the no-libm link setup is native-Linux-only; building without it")
+    # sanitizer builds need their runtime libraries, which -nodefaultlibs
+    # would strip; the no-libm link setup is only for plain native Linux.
+    string(FIND "${CMAKE_CXX_FLAGS}${CMAKE_EXE_LINKER_FLAGS}" "-fsanitize" _sanitizer_pos)
+    if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_CROSSCOMPILING OR NOT _sanitizer_pos EQUAL -1)
+        message(STATUS "test_xsimd_scalar_batch: the no-libm link setup is native-Linux-only without sanitizers; building without it")
     else()
     target_link_options(test_xsimd_scalar_batch PRIVATE
         -nostdlib++ -nodefaultlibs -no-pie)

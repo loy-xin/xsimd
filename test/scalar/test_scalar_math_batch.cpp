@@ -44,7 +44,7 @@ TEST_SUITE("ScalarMathVsBatch")
 // possible) on the Linux no-libm link setup; MSVC's UCRT declares
 // log10 as an intrinsic and forbids the definition.
 #if !defined(_MSC_VER)
-extern "C" double log10(double x) noexcept
+extern "C" double log10(double x)
 {
     return xsimd::scalar::log10(x);
 }

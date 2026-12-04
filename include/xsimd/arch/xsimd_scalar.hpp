@@ -1202,14 +1202,6 @@ namespace xsimd
     }
 #endif
 
-#ifdef XSIMD_ENABLE_XTL_COMPLEX
-    template <class T, bool i3ec>
-    XSIMD_INLINE xtl::xcomplex<T, T, i3ec> log1p(const xtl::xcomplex<T, T, i3ec>& val) noexcept
-    {
-        return detail::log1p_complex_scalar_impl(val);
-    }
-#endif
-
     template <class T0, class T1, class = std::enable_if_t<std::is_scalar_v<T0> && std::is_scalar_v<T1>>>
     XSIMD_INLINE auto min(T0 const& self, T1 const& other) noexcept
     {
