@@ -14,15 +14,21 @@ TEST_SUITE("ScalarMathVsBatch")
 
 #include <cstring>
 
-// doctest's ConsoleReporter formats elapsed time with log10; provide the
-// symbol from the libm-free xsimd scalar kernel so nothing is pulled
-// from libm in this fully static binary. Only meaningful (and only
-// possible) on the Linux no-libm link setup; MSVC's UCRT declares
-// log10 as an intrinsic and forbids the definition.
+// doctest's ConsoleReporter formats elapsed time with log10 and sizes
+// its columns with ceil; provide those symbols from the libm-free
+// xsimd scalar kernels so nothing is pulled from libm in this fully
+// static binary. Only meaningful (and only possible) on the Linux
+// no-libm link setup; MSVC's UCRT declares log10/ceil as intrinsics
+// and forbids the definitions.
 #if !defined(_MSC_VER)
 extern "C" double log10(double x)
 {
     return xsimd::scalar::log10(x);
+}
+
+extern "C" double ceil(double x)
+{
+    return xsimd::scalar::ceil(x);
 }
 #endif
 
