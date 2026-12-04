@@ -114,7 +114,8 @@ namespace xsimd
         XSIMD_INLINE double rem_pio2_scalbn(double x, int32_t n) noexcept
         {
             static const double
-                two53 = 9007199254740992.0e0, /* 0x43400000, 0x00000000 */
+                two53
+                = 9007199254740992.0e0, /* 0x43400000, 0x00000000 */
                 twom54 = 5.55111512312578270212e-17, /* 0x3C900000, 0x00000000 */
                 huge = 1.0e+300,
                 tiny = 1.0e-300;

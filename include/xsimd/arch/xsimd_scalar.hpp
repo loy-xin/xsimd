@@ -1459,14 +1459,14 @@ namespace xsimd
     XSIMD_INLINE std::pair<float, float> sincos(float val) noexcept
     {
         float s, c;
-        detail::common_sincosf { }(val, s, c);
+        detail::common_sincosf {}(val, s, c);
         return std::make_pair(s, c);
     }
 
     XSIMD_INLINE std::pair<double, double> sincos(double val) noexcept
     {
         double s, c;
-        detail::common_sincos { }(val, s, c);
+        detail::common_sincos {}(val, s, c);
         return std::make_pair(s, c);
     }
 
