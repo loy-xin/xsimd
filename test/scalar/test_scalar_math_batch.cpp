@@ -40,11 +40,15 @@ TEST_SUITE("ScalarMathVsBatch")
 
 // doctest's ConsoleReporter formats elapsed time with log10; provide the
 // symbol from the libm-free xsimd scalar kernel so nothing is pulled
-// from libm in this fully static binary.
+// from libm in this fully static binary. Only meaningful (and only
+// possible) on the Linux no-libm link setup; MSVC's UCRT declares
+// log10 as an intrinsic and forbids the definition.
+#if !defined(_MSC_VER)
 extern "C" double log10(double x) noexcept
 {
     return xsimd::scalar::log10(x);
 }
+#endif
 
 namespace
 {
@@ -83,6 +87,31 @@ namespace
     };
 }
 
+#if XSIMD_WITH_NEON && !XSIMD_WITH_NEON64
+// 32-bit NEON has no batch<double> in the default arch; the double
+// bit-exactness checks cannot be compiled there, so the double suites
+// just report SKIP and only the float ones run.
+#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
+    TEST_SUITE("ScalarMathVsBatchDouble")                                           \
+    {                                                                               \
+        TEST_CASE(#Func)                                                            \
+        {                                                                           \
+            SKIP();                                                                 \
+        }                                                                           \
+    }                                                                               \
+    TEST_SUITE("ScalarMathVsBatchFloat")                                            \
+    {                                                                               \
+        TEST_CASE(#Func)                                                            \
+        {                                                                           \
+            for (double x : InputArray)                                             \
+            {                                                                       \
+                CAPTURE(x);                                                         \
+                CHECK(same_bits(xsimd::scalar::Func(static_cast<float>(x)),          \
+                                  xsimd::Func(xsimd::batch<float>(static_cast<float>(x))).get(0))); \
+            }                                                                       \
+        }                                                                           \
+    }
+#else
 #define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
     TEST_SUITE("ScalarMathVsBatchDouble")                                           \
     {                                                                               \
@@ -108,6 +137,7 @@ namespace
             }                                                                       \
         }                                                                           \
     }
+#endif
 
 SCALAR_BATCH_BIT_TEST(sin, inputs)
 SCALAR_BATCH_BIT_TEST(cos, inputs)
@@ -120,6 +150,7 @@ SCALAR_BATCH_BIT_TEST(log, log_inputs)
 
 // cot / coth have no batch counterpart; they are defined as 1/tan and
 // 1/tanh respectively on both sides, so compare against that.
+#if !(XSIMD_WITH_NEON && !XSIMD_WITH_NEON64)
 TEST_SUITE("ScalarMathVsBatchDouble")
 {
     TEST_CASE("cot")
@@ -142,6 +173,7 @@ TEST_SUITE("ScalarMathVsBatchDouble")
         }
     }
 }
+#endif
 
 TEST_SUITE("ScalarMathVsBatchFloat")
 {
