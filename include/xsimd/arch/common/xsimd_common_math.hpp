@@ -78,11 +78,11 @@ namespace xsimd
             {
                 constexpr unsigned shift = 8 * sizeof(T) - 1;
                 auto adj = std::is_signed_v<T> ? ((x ^ y) & 0x1) : (((x ^ y) << shift) >> shift);
-                return ::xsimd::kernel::avg(x, y, A {}) + adj;
+                return ::xsimd::kernel::avg(x, y, A { }) + adj;
             }
             else
             {
-                return ::xsimd::kernel::avg(x, y, A {});
+                return ::xsimd::kernel::avg(x, y, A { });
             }
         }
 
@@ -98,7 +98,7 @@ namespace xsimd
             template <class A, class T_out, class T_in>
             XSIMD_INLINE batch<T_out, A> batch_cast(batch<T_in, A> const& self, batch<T_out, A> const& out, requires_arch<common>, with_fast_conversion) noexcept
             {
-                return fast_cast(self, out, A {});
+                return fast_cast(self, out, A { });
             }
 #if defined(__clang__) || __GNUC__
             template <class A, class T_out, class T_in>
@@ -125,7 +125,7 @@ namespace xsimd
         template <class A, class T_out, class T_in>
         XSIMD_INLINE batch<T_out, A> batch_cast(batch<T_in, A> const& self, batch<T_out, A> const& out, requires_arch<common>) noexcept
         {
-            return detail::batch_cast(self, out, A {}, detail::conversion_type<A, T_in, T_out> {});
+            return detail::batch_cast(self, out, A { }, detail::conversion_type<A, T_in, T_out> { });
         }
 
         // bitofsign
@@ -2129,7 +2129,7 @@ namespace xsimd
         template <class A, class T>
         inline batch<std::complex<T>, A> pow(const batch<T, A>& a, const batch<std::complex<T>, A>& z, requires_arch<common>) noexcept
         {
-            return pow(batch<std::complex<T>, A> { a, batch<T, A> {} }, z);
+            return pow(batch<std::complex<T>, A> { a, batch<T, A> { } }, z);
         }
 
         // reciprocal
@@ -2175,7 +2175,7 @@ namespace xsimd
             template <class Op, class A, class T>
             XSIMD_INLINE T reduce(Op, batch<T, A> const& self, std::integral_constant<unsigned, 1>) noexcept
             {
-                return ::xsimd::kernel::first(self, A {});
+                return ::xsimd::kernel::first(self, A { });
             }
 
             template <class Op, class A, class T, unsigned Lvl>

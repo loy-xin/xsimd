@@ -22,15 +22,15 @@
 // this is a throughput micro-benchmark, not a special-case study.
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "xsimd/xsimd.hpp"
+
 #include <doctest/doctest.h>
 
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <cstdint>
+#include <cstdio>
 #include <vector>
-
-#include "xsimd/xsimd.hpp"
 
 namespace
 {
@@ -119,135 +119,83 @@ namespace
 TEST_CASE("performance vs libm")
 {
     // "hot" input range per function, mirroring typical benchmark suites
-    benchmark("sin", -3.14159265, 3.14159265,
-              [](double x)
-              { return xsimd::scalar::sin(x); },
-              [](double x)
+    benchmark("sin", -3.14159265, 3.14159265, [](double x)
+              { return xsimd::scalar::sin(x); }, [](double x)
               { return std::sin(x); });
-    benchmark("cos", -3.14159265, 3.14159265,
-              [](double x)
-              { return xsimd::scalar::cos(x); },
-              [](double x)
+    benchmark("cos", -3.14159265, 3.14159265, [](double x)
+              { return xsimd::scalar::cos(x); }, [](double x)
               { return std::cos(x); });
-    benchmark("tan", -1.5, 1.5,
-              [](double x)
-              { return xsimd::scalar::tan(x); },
-              [](double x)
+    benchmark("tan", -1.5, 1.5, [](double x)
+              { return xsimd::scalar::tan(x); }, [](double x)
               { return std::tan(x); });
-    benchmark("asin", -1.0, 1.0,
-              [](double x)
-              { return xsimd::scalar::asin(x); },
-              [](double x)
+    benchmark("asin", -1.0, 1.0, [](double x)
+              { return xsimd::scalar::asin(x); }, [](double x)
               { return std::asin(x); });
-    benchmark("acos", -1.0, 1.0,
-              [](double x)
-              { return xsimd::scalar::acos(x); },
-              [](double x)
+    benchmark("acos", -1.0, 1.0, [](double x)
+              { return xsimd::scalar::acos(x); }, [](double x)
               { return std::acos(x); });
-    benchmark("atan", -2.0, 2.0,
-              [](double x)
-              { return xsimd::scalar::atan(x); },
-              [](double x)
+    benchmark("atan", -2.0, 2.0, [](double x)
+              { return xsimd::scalar::atan(x); }, [](double x)
               { return std::atan(x); });
-    benchmark("atan2", 0.0, 1.0,
-              [](double x)
-              { return xsimd::scalar::atan2(x, 0.7); },
-              [](double x)
+    benchmark("atan2", 0.0, 1.0, [](double x)
+              { return xsimd::scalar::atan2(x, 0.7); }, [](double x)
               { return std::atan2(x, 0.7); });
-    benchmark("sinh", -3.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::sinh(x); },
-              [](double x)
+    benchmark("sinh", -3.0, 3.0, [](double x)
+              { return xsimd::scalar::sinh(x); }, [](double x)
               { return std::sinh(x); });
-    benchmark("cosh", -3.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::cosh(x); },
-              [](double x)
+    benchmark("cosh", -3.0, 3.0, [](double x)
+              { return xsimd::scalar::cosh(x); }, [](double x)
               { return std::cosh(x); });
-    benchmark("tanh", -3.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::tanh(x); },
-              [](double x)
+    benchmark("tanh", -3.0, 3.0, [](double x)
+              { return xsimd::scalar::tanh(x); }, [](double x)
               { return std::tanh(x); });
-    benchmark("asinh", -3.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::asinh(x); },
-              [](double x)
+    benchmark("asinh", -3.0, 3.0, [](double x)
+              { return xsimd::scalar::asinh(x); }, [](double x)
               { return std::asinh(x); });
-    benchmark("acosh", 1.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::acosh(x); },
-              [](double x)
+    benchmark("acosh", 1.0, 3.0, [](double x)
+              { return xsimd::scalar::acosh(x); }, [](double x)
               { return std::acosh(x); });
-    benchmark("atanh", -0.9, 0.9,
-              [](double x)
-              { return xsimd::scalar::atanh(x); },
-              [](double x)
+    benchmark("atanh", -0.9, 0.9, [](double x)
+              { return xsimd::scalar::atanh(x); }, [](double x)
               { return std::atanh(x); });
-    benchmark("exp", -20.0, 20.0,
-              [](double x)
-              { return xsimd::scalar::exp(x); },
-              [](double x)
+    benchmark("exp", -20.0, 20.0, [](double x)
+              { return xsimd::scalar::exp(x); }, [](double x)
               { return std::exp(x); });
-    benchmark("exp2", -20.0, 20.0,
-              [](double x)
-              { return xsimd::scalar::exp2(x); },
-              [](double x)
+    benchmark("exp2", -20.0, 20.0, [](double x)
+              { return xsimd::scalar::exp2(x); }, [](double x)
               { return std::exp2(x); });
-    benchmark("expm1", -3.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::expm1(x); },
-              [](double x)
+    benchmark("expm1", -3.0, 3.0, [](double x)
+              { return xsimd::scalar::expm1(x); }, [](double x)
               { return std::expm1(x); });
-    benchmark("log", 1e-10, 100.0,
-              [](double x)
-              { return xsimd::scalar::log(x); },
-              [](double x)
+    benchmark("log", 1e-10, 100.0, [](double x)
+              { return xsimd::scalar::log(x); }, [](double x)
               { return std::log(x); });
-    benchmark("log2", 1e-10, 100.0,
-              [](double x)
-              { return xsimd::scalar::log2(x); },
-              [](double x)
+    benchmark("log2", 1e-10, 100.0, [](double x)
+              { return xsimd::scalar::log2(x); }, [](double x)
               { return std::log2(x); });
-    benchmark("log10", 1e-10, 100.0,
-              [](double x)
-              { return xsimd::scalar::log10(x); },
-              [](double x)
+    benchmark("log10", 1e-10, 100.0, [](double x)
+              { return xsimd::scalar::log10(x); }, [](double x)
               { return std::log10(x); });
-    benchmark("log1p", -0.99, 3.0,
-              [](double x)
-              { return xsimd::scalar::log1p(x); },
-              [](double x)
+    benchmark("log1p", -0.99, 3.0, [](double x)
+              { return xsimd::scalar::log1p(x); }, [](double x)
               { return std::log1p(x); });
-    benchmark("cbrt", 1e-3, 1e3,
-              [](double x)
-              { return xsimd::scalar::cbrt(x); },
-              [](double x)
+    benchmark("cbrt", 1e-3, 1e3, [](double x)
+              { return xsimd::scalar::cbrt(x); }, [](double x)
               { return std::cbrt(x); });
-    benchmark("hypot", 0.0, 1.0,
-              [](double x)
-              { return xsimd::scalar::hypot(x, 0.6); },
-              [](double x)
+    benchmark("hypot", 0.0, 1.0, [](double x)
+              { return xsimd::scalar::hypot(x, 0.6); }, [](double x)
               { return std::hypot(x, 0.6); });
-    benchmark("erf", -3.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::erf(x); },
-              [](double x)
+    benchmark("erf", -3.0, 3.0, [](double x)
+              { return xsimd::scalar::erf(x); }, [](double x)
               { return std::erf(x); });
-    benchmark("erfc", -3.0, 3.0,
-              [](double x)
-              { return xsimd::scalar::erfc(x); },
-              [](double x)
+    benchmark("erfc", -3.0, 3.0, [](double x)
+              { return xsimd::scalar::erfc(x); }, [](double x)
               { return std::erfc(x); });
-    benchmark("lgamma", 0.1, 20.0,
-              [](double x)
-              { return xsimd::scalar::lgamma(x); },
-              [](double x)
+    benchmark("lgamma", 0.1, 20.0, [](double x)
+              { return xsimd::scalar::lgamma(x); }, [](double x)
               { return std::lgamma(x); });
-    benchmark("tgamma", 0.1, 20.0,
-              [](double x)
-              { return xsimd::scalar::tgamma(x); },
-              [](double x)
+    benchmark("tgamma", 0.1, 20.0, [](double x)
+              { return xsimd::scalar::tgamma(x); }, [](double x)
               { return std::tgamma(x); });
 
     // ---- report ----

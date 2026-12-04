@@ -35,7 +35,6 @@
 namespace xsimd
 {
 
-
     // Floating-point overloads of the core math functions are routed to
     // the libm-free scalar kernels in xsimd_scalar_math.hpp (namespace
     // xsimd::scalar), so that user code calling xsimd::sin etc. does not
@@ -89,7 +88,6 @@ namespace xsimd
     {
         return scalar::tanh(v);
     }
-
 
     // Real float/double overloads of the remaining core math functions,
     // routed to the libm-free scalar kernels.
@@ -258,32 +256,32 @@ namespace xsimd
     // One macro per shape; the FP branch evaluates a kernel expression,
     // the integral branch is plain arithmetic (rounding of an integer is
     // the identity), mirroring what std:: provides via overloads.
-#define XSIMD_SCALAR_UNARY_FP_INTEGRAL(name, fp_expr, int_expr)               \
-    template <typename T>                                                     \
-    XSIMD_INLINE std::enable_if_t<detail::is_fp<T>::value, T>                  \
-    name(T const& v) noexcept                                                 \
-    {                                                                         \
-        return fp_expr;                                                       \
-    }                                                                         \
-    template <typename T>                                                     \
-    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>               \
-    name(T const& v) noexcept                                                 \
-    {                                                                         \
-        return int_expr;                                                      \
+#define XSIMD_SCALAR_UNARY_FP_INTEGRAL(name, fp_expr, int_expr) \
+    template <typename T>                                       \
+    XSIMD_INLINE std::enable_if_t<detail::is_fp<T>::value, T>   \
+    name(T const& v) noexcept                                   \
+    {                                                           \
+        return fp_expr;                                         \
+    }                                                           \
+    template <typename T>                                       \
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>     \
+    name(T const& v) noexcept                                   \
+    {                                                           \
+        return int_expr;                                        \
     }
 
-#define XSIMD_SCALAR_BINARY_FP_INTEGRAL(name, fp_expr, int_expr)              \
-    template <typename T>                                                     \
-    XSIMD_INLINE std::enable_if_t<detail::is_fp<T>::value, T>                  \
-    name(T const& x, T const& y) noexcept                                     \
-    {                                                                         \
-        return fp_expr;                                                       \
-    }                                                                         \
-    template <typename T>                                                     \
-    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>               \
-    name(T const& x, T const& y) noexcept                                     \
-    {                                                                         \
-        return int_expr;                                                      \
+#define XSIMD_SCALAR_BINARY_FP_INTEGRAL(name, fp_expr, int_expr) \
+    template <typename T>                                        \
+    XSIMD_INLINE std::enable_if_t<detail::is_fp<T>::value, T>    \
+    name(T const& x, T const& y) noexcept                        \
+    {                                                            \
+        return fp_expr;                                          \
+    }                                                            \
+    template <typename T>                                        \
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>      \
+    name(T const& x, T const& y) noexcept                        \
+    {                                                            \
+        return int_expr;                                         \
     }
 
     XSIMD_SCALAR_UNARY_FP_INTEGRAL(trunc, scalar::detail::trunc_scalar(v), v)
@@ -1452,14 +1450,14 @@ namespace xsimd
     XSIMD_INLINE std::pair<float, float> sincos(float val) noexcept
     {
         float s, c;
-        detail::common_sincosf {}(val, s, c);
+        detail::common_sincosf { }(val, s, c);
         return std::make_pair(s, c);
     }
 
     XSIMD_INLINE std::pair<double, double> sincos(double val) noexcept
     {
         double s, c;
-        detail::common_sincos {}(val, s, c);
+        detail::common_sincos { }(val, s, c);
         return std::make_pair(s, c);
     }
 

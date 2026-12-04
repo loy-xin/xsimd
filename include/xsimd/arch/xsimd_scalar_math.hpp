@@ -29,10 +29,11 @@
 //    batch implementations; the large-argument trigonometric reduction
 //    calls the scalar fdlibm __ieee754_rem_pio2 which is also libm-free.
 
+#include "xsimd_constants.hpp"
+
 #include "../config/xsimd_macros.hpp"
 #include "../math/xsimd_rem_pio2.hpp"
 #include "../types/xsimd_utils.hpp"
-#include "xsimd_constants.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -155,7 +156,7 @@ namespace xsimd
                 // t2n = 2^nmb (8388608 for float, 2^52 for double), built by
                 // bit pattern (libm-free); mirrors constants::twotonmb.
                 as_unsigned_integer_t<T> bits_t2n = as_unsigned_integer_t<T>(xsimd::constants::maxexponent<T>() + xsimd::constants::nmb<T>())
-                                                    << xsimd::constants::nmb<T>();
+                    << xsimd::constants::nmb<T>();
                 T t2n = bit_cast<T>(bits_t2n);
                 if (a < t2n)
                 {
@@ -172,7 +173,7 @@ namespace xsimd
                 T a = x < T(0) ? -x : x;
                 // maxflint = 2^nmb built by bit pattern (libm-free)
                 as_unsigned_integer_t<T> bits_max = as_unsigned_integer_t<T>(xsimd::constants::maxexponent<T>() + xsimd::constants::nmb<T>())
-                                                    << xsimd::constants::nmb<T>();
+                    << xsimd::constants::nmb<T>();
                 T maxflint = bit_cast<T>(bits_max);
                 if (a >= maxflint)
                     return x;
@@ -543,30 +544,30 @@ namespace xsimd
             {
                 double sqrself = self * self;
                 return fma_scalar(self,
-                                (horner_scalar<double,
-                                               0xc115782bdbf6ab05ull,
-                                               0xc0c694b8c71d6182ull,
-                                               0xc064773a398ff4feull,
-                                               0xbfe9435fe8bb3cd6ull>(sqrself)
-                                     / horner1_scalar<double,
-                                                      0xc1401a20e4f90044ull,
-                                                      0x40e1a7ba7ed72245ull,
-                                                      0xc0715b6096e96484ull>(sqrself))
-                                    * sqrself,
-                                self);
+                                  (horner_scalar<double,
+                                                 0xc115782bdbf6ab05ull,
+                                                 0xc0c694b8c71d6182ull,
+                                                 0xc064773a398ff4feull,
+                                                 0xbfe9435fe8bb3cd6ull>(sqrself)
+                                   / horner1_scalar<double,
+                                                    0xc1401a20e4f90044ull,
+                                                    0x40e1a7ba7ed72245ull,
+                                                    0xc0715b6096e96484ull>(sqrself))
+                                      * sqrself,
+                                  self);
             }
 
             XSIMD_INLINE float tanh_kernel_scalar(float x) noexcept
             {
                 float sqrx = x * x;
                 return fma_scalar(horner_scalar<float,
-                                               0xbeaaaa99,
-                                               0x3e088393,
-                                               0xbd5c1e2d,
-                                               0x3ca9134e,
-                                               0xbbbaf0ea>(sqrx)
-                                    * sqrx,
-                                x, x);
+                                                0xbeaaaa99,
+                                                0x3e088393,
+                                                0xbd5c1e2d,
+                                                0x3ca9134e,
+                                                0xbbbaf0ea>(sqrx)
+                                      * sqrx,
+                                  x, x);
             }
 
             XSIMD_INLINE double tanh_kernel_scalar(double x) noexcept
@@ -670,13 +671,13 @@ namespace xsimd
                 double t = x * x;
                 // mirrors fnma(t, horner, x) = -t * horner + x
                 return fma_scalar(-t,
-                                horner_scalar<double,
-                                               0x3fc555555555553eull,
-                                               0xbf66c16c16bebd93ull,
-                                               0x3f11566aaf25de2cull,
-                                               0xbebbbd41c5d26bf1ull,
-                                               0x3e66376972bea4d0ull>(t),
-                                x);
+                                  horner_scalar<double,
+                                                0x3fc555555555553eull,
+                                                0xbf66c16c16bebd93ull,
+                                                0x3f11566aaf25de2cull,
+                                                0xbebbbd41c5d26bf1ull,
+                                                0x3e66376972bea4d0ull>(t),
+                                  x);
             }
         }
 
@@ -736,7 +737,7 @@ namespace xsimd
             float dk = static_cast<float>(k);
             detail::scalar_reassociation_barrier(dk);
             float r = detail::fma_scalar(dk, xsimd::constants::log_2hi<float>(),
-                                        detail::fma_scalar(s, (hfsq + R), dk * xsimd::constants::log_2lo<float>()) - hfsq + f);
+                                         detail::fma_scalar(s, (hfsq + R), dk * xsimd::constants::log_2lo<float>()) - hfsq + f);
 #if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_SKIP_SPECIALS)
             return r;
 #else
@@ -782,7 +783,7 @@ namespace xsimd
             double t2 = z * detail::horner_scalar<double, 0x3fe5555555555593ll, 0x3fd2492494229359ll, 0x3fc7466496cb03dell, 0x3fc2f112df3e5244ll>(w);
             double R = t2 + t1;
             double r = detail::fma_scalar(dk, xsimd::constants::log_2hi<double>(),
-                                           detail::fma_scalar(s, (hfsq + R), dk * xsimd::constants::log_2lo<double>()) - hfsq + f);
+                                          detail::fma_scalar(s, (hfsq + R), dk * xsimd::constants::log_2lo<double>()) - hfsq + f);
 #if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_SKIP_SPECIALS)
             return r;
 #else
@@ -806,8 +807,10 @@ namespace xsimd
         {
             XSIMD_INLINE float kernel_atan_scalar(float x, float recx) noexcept
             {
-                using constants::pio2; using constants::pio4;
-                using constants::pio_2lo; using constants::pio_4lo;
+                using constants::pio2;
+                using constants::pio4;
+                using constants::pio_2lo;
+                using constants::pio_4lo;
                 using constants::tan3pio8;
                 const bool flag1 = x < tan3pio8<float>();
                 const bool flag2 = (x >= bit_cast<float>(0x3ed413cdu)) && flag1;
@@ -827,9 +830,12 @@ namespace xsimd
 
             XSIMD_INLINE double kernel_atan_scalar(double x, double recx) noexcept
             {
-                using constants::pio2; using constants::pio4;
-                using constants::pio_2lo; using constants::pio_4lo;
-                using constants::tan3pio8; using constants::tanpio8;
+                using constants::pio2;
+                using constants::pio4;
+                using constants::pio_2lo;
+                using constants::pio_4lo;
+                using constants::tan3pio8;
+                using constants::tanpio8;
                 const bool flag1 = x < tan3pio8<double>();
                 const bool flag2 = (x >= tanpio8<double>()) && flag1;
                 double yy = flag1 ? 0. : pio2<double>();
@@ -928,7 +934,9 @@ namespace xsimd
 
         XSIMD_INLINE double asin(double self) noexcept
         {
-            using constants::pio4; using constants::pio_2lo; using constants::sqrteps;
+            using constants::pio4;
+            using constants::pio_2lo;
+            using constants::sqrteps;
             double x = detail::abs_scalar(self);
             bool small_cond = x < sqrteps<double>();
             double ct1 = bit_cast<double>(int64_t(0x3fe4000000000000));
@@ -953,7 +961,8 @@ namespace xsimd
         // ---------------- acos ----------------
         XSIMD_INLINE float acos(float self) noexcept
         {
-            using constants::pi; using constants::pio2;
+            using constants::pi;
+            using constants::pio2;
             float x = detail::abs_scalar(self);
             bool x_larger_05 = x > 0.5f;
             x = x_larger_05 ? detail::sqrt_scalar(detail::fma_scalar(-0.5f, x, 0.5f)) : self;
@@ -965,7 +974,8 @@ namespace xsimd
 
         XSIMD_INLINE double acos(double self) noexcept
         {
-            using constants::pi; using constants::pio2;
+            using constants::pi;
+            using constants::pio2;
             double x = detail::abs_scalar(self);
             bool x_larger_05 = x > 0.5;
             x = x_larger_05 ? detail::sqrt_scalar(detail::fma_scalar(-0.5, x, 0.5)) : self;
@@ -1011,7 +1021,8 @@ namespace xsimd
         // ---------------- asinh ----------------
         XSIMD_INLINE float asinh(float self) noexcept
         {
-            using constants::log_2; using constants::oneosqrteps;
+            using constants::log_2;
+            using constants::oneosqrteps;
             float x = detail::abs_scalar(self);
             bool lthalf = x < 0.5f;
             float x2 = x * x;
@@ -1035,7 +1046,8 @@ namespace xsimd
 
         XSIMD_INLINE double asinh(double self) noexcept
         {
-            using constants::log_2; using constants::oneosqrteps;
+            using constants::log_2;
+            using constants::oneosqrteps;
             double x = detail::abs_scalar(self);
             bool test = x > oneosqrteps<double>();
             double z = test ? x - 1. : x + x * x / (1. + detail::hypot_scalar(1., x));
@@ -1051,7 +1063,8 @@ namespace xsimd
         // ---------------- acosh ----------------
         XSIMD_INLINE float acosh(float self) noexcept
         {
-            using constants::log_2; using constants::oneotwoeps;
+            using constants::log_2;
+            using constants::oneotwoeps;
             float x = self - 1.f;
             bool test = x > oneotwoeps<float>();
             float z = test ? self : x + detail::sqrt_scalar(x + x + x * x);
@@ -1061,7 +1074,8 @@ namespace xsimd
 
         XSIMD_INLINE double acosh(double self) noexcept
         {
-            using constants::log_2; using constants::oneotwoeps;
+            using constants::log_2;
+            using constants::oneotwoeps;
             double x = self - 1.;
             bool test = x > oneotwoeps<double>();
             double z = test ? self : x + detail::sqrt_scalar(x + x + x * x);
@@ -1094,13 +1108,14 @@ namespace xsimd
         XSIMD_INLINE float exp2(float self) noexcept
         {
             using constants::log_2;
-            using constants::maxlog2; using constants::minlog2;
+            using constants::maxlog2;
+            using constants::minlog2;
             float k = detail::nearbyint_scalar(self);
             float x = self - k;
             float y = detail::horner_scalar<float,
-                                             0x3e75fdf1, 0x3d6356eb,
-                                             0x3c1d9422, 0x3ab01218,
-                                             0x3922c8c4>(x);
+                                            0x3e75fdf1, 0x3d6356eb,
+                                            0x3c1d9422, 0x3ab01218,
+                                            0x3922c8c4>(x);
             x = 1.f + detail::fma_scalar(y, x * x, x * log_2<float>());
             x = self <= minlog2<float>() ? 0.f : detail::ldexp_scalar(x, static_cast<int32_t>(k));
 #ifndef __FAST_MATH__
@@ -1113,17 +1128,18 @@ namespace xsimd
         XSIMD_INLINE double exp2(double self) noexcept
         {
             using constants::log_2;
-            using constants::maxlog2; using constants::minlog2;
+            using constants::maxlog2;
+            using constants::minlog2;
             double k = detail::nearbyint_scalar(self);
             double x = (self - k) * log_2<double>();
             double t = x * x;
             double c = detail::fnma_scalar(t,
                                            detail::horner_scalar<double,
-                                                                0x3fc555555555553eull,
-                                                                0xbf66c16c16bebd93ull,
-                                                                0x3f11566aaf25de2cull,
-                                                                0xbebbbd41c5d26bf1ull,
-                                                                0x3e66376972bea4d0ull>(t),
+                                                                 0x3fc555555555553eull,
+                                                                 0xbf66c16c16bebd93ull,
+                                                                 0x3f11566aaf25de2cull,
+                                                                 0xbebbbd41c5d26bf1ull,
+                                                                 0x3e66376972bea4d0ull>(t),
                                            x);
             c = 1. + x + x * c / (2. - c);
             c = self <= minlog2<double>() ? 0. : detail::ldexp_scalar(c, static_cast<int64_t>(k));
@@ -1137,9 +1153,13 @@ namespace xsimd
         // ---------------- expm1 ----------------
         XSIMD_INLINE float expm1(float self) noexcept
         {
-            using constants::invlog_2; using constants::log_2hi; using constants::log_2lo;
-            using constants::maxexponent; using constants::nmb;
-            using constants::maxlog; using constants::logeps;
+            using constants::invlog_2;
+            using constants::log_2hi;
+            using constants::log_2lo;
+            using constants::logeps;
+            using constants::maxexponent;
+            using constants::maxlog;
+            using constants::nmb;
             float k = detail::nearbyint_scalar(invlog_2<float>() * self);
             float x = detail::fnma_scalar(k, log_2hi<float>(), self);
             x = detail::fnma_scalar(k, log_2lo<float>(), x);
@@ -1162,9 +1182,13 @@ namespace xsimd
 
         XSIMD_INLINE double expm1(double self) noexcept
         {
-            using constants::invlog_2; using constants::log_2hi; using constants::log_2lo;
-            using constants::maxexponent; using constants::nmb;
-            using constants::maxlog; using constants::logeps;
+            using constants::invlog_2;
+            using constants::log_2hi;
+            using constants::log_2lo;
+            using constants::logeps;
+            using constants::maxexponent;
+            using constants::maxlog;
+            using constants::nmb;
             double k = detail::nearbyint_scalar(invlog_2<double>() * self);
             double hi = detail::fnma_scalar(k, log_2hi<double>(), self);
             double lo = k * log_2lo<double>();
@@ -1197,7 +1221,8 @@ namespace xsimd
         // ---------------- log1p ----------------
         XSIMD_INLINE float log1p(float self) noexcept
         {
-            using constants::log_2hi; using constants::log_2lo;
+            using constants::log_2hi;
+            using constants::log_2lo;
             using i_type = int32_t;
             const float uf = self + 1.f;
             bool isnez = uf != 0.f;
@@ -1232,7 +1257,8 @@ namespace xsimd
 
         XSIMD_INLINE double log1p(double self) noexcept
         {
-            using constants::log_2hi; using constants::log_2lo;
+            using constants::log_2hi;
+            using constants::log_2lo;
             using i_type = int64_t;
             const double uf = self + 1.;
             bool isnez = uf != 0.;
@@ -1312,7 +1338,8 @@ namespace xsimd
 
         XSIMD_INLINE double log2(double self) noexcept
         {
-            using constants::invlog_2hi; using constants::invlog_2lo;
+            using constants::invlog_2hi;
+            using constants::invlog_2lo;
             using i_type = int64_t;
             using constants::smallestposval;
             double x = self;
@@ -1527,7 +1554,7 @@ namespace xsimd
             T q = x / y;
             T n = detail::nearbyint_scalar(q);
             if (detail::abs_scalar(q - n) == T(0.5))
-                n = (n > T(0.)) ? n + T(0.5) : n - T(0.5);  // round-half-to-even quotient
+                n = (n > T(0.)) ? n + T(0.5) : n - T(0.5); // round-half-to-even quotient
             T r = x - n * y;
             return r;
         }
@@ -1618,32 +1645,29 @@ namespace xsimd
             XSIMD_INLINE float erf1_float(float x) noexcept
             {
                 return detail::horner_scalar<float,
-                                              0x3f906eba, 0xbec0937e, 0x3de70f22,
-                                              0xbcdb61f4, 0x3ba4468d, 0xba1fc83b>(x);
+                                             0x3f906eba, 0xbec0937e, 0x3de70f22,
+                                             0xbcdb61f4, 0x3ba4468d, 0xba1fc83b>(x);
             }
 
             XSIMD_INLINE float erfc2_float(float x) noexcept
             {
                 return detail::horner_scalar<float,
-                                              0x3f0a0e8b, 0xbf918a62, 0x3e243828, 0x3ec4ca6e,
-                                              0x3e1175c7, 0x3e2006f0, 0xbfaea865, 0x4050b063,
-                                              0xc0cd1a85, 0x40d67e3b, 0xc0283611>(x);
+                                             0x3f0a0e8b, 0xbf918a62, 0x3e243828, 0x3ec4ca6e,
+                                             0x3e1175c7, 0x3e2006f0, 0xbfaea865, 0x4050b063,
+                                             0xc0cd1a85, 0x40d67e3b, 0xc0283611>(x);
             }
 
             XSIMD_INLINE float erfc3_float(float x) noexcept
             {
-                return (1.f - x) * detail::horner_scalar<float,
-                                                         0x3f7ffffe, 0xbe036d7e, 0xbfa11698,
-                                                         0xbffc9284, 0xc016c985, 0x3f2cff3b,
-                                                         0xc010d956, 0x401b5680, 0x41aa8e55>(x);
+                return (1.f - x) * detail::horner_scalar<float, 0x3f7ffffe, 0xbe036d7e, 0xbfa11698, 0xbffc9284, 0xc016c985, 0x3f2cff3b, 0xc010d956, 0x401b5680, 0x41aa8e55>(x);
             }
 
             XSIMD_INLINE double erf1_double(double x) noexcept
             {
                 return detail::horner_scalar<double,
-                                              0x3ff20dd750429b61ull, 0x3fc16500f106c0a5ull,
-                                              0x3fa4a59a4f02579cull, 0x3f53b7664358865aull,
-                                              0x3f110512d5b20332ull>(x)
+                                             0x3ff20dd750429b61ull, 0x3fc16500f106c0a5ull,
+                                             0x3fa4a59a4f02579cull, 0x3f53b7664358865aull,
+                                             0x3f110512d5b20332ull>(x)
                     / detail::horner_scalar<double,
                                             0x3ff0000000000000ull, 0x3fdd0a84eb1ca867ull,
                                             0x3fb64536ca92ea2full, 0x3f8166f75999dbd1ull,
@@ -1653,10 +1677,10 @@ namespace xsimd
             XSIMD_INLINE double erfc2_double(double x) noexcept
             {
                 return detail::horner_scalar<double,
-                                              0x3feffffffbbb552bull, 0x3ff54dfe9b258a60ull,
-                                              0x3fec1986509e687bull, 0x3fd53dd7a67c7e9full,
-                                              0x3fb2488a6b5cb5e5ull, 0x3f7cf4cfe0aacbb4ull,
-                                              0x0ull>(x)
+                                             0x3feffffffbbb552bull, 0x3ff54dfe9b258a60ull,
+                                             0x3fec1986509e687bull, 0x3fd53dd7a67c7e9full,
+                                             0x3fb2488a6b5cb5e5ull, 0x3f7cf4cfe0aacbb4ull,
+                                             0x0ull>(x)
                     / detail::horner_scalar<double,
                                             0x3ff0000000000000ull, 0x4003adeae79b9708ull,
                                             0x40053b1052dca8bdull, 0x3ff9e677c2777c3cull,
@@ -1667,10 +1691,10 @@ namespace xsimd
             XSIMD_INLINE double erfc3_double(double x) noexcept
             {
                 return detail::horner_scalar<double,
-                                              0x3fefff5a9e697ae2ull, 0x3ff9fa202deb88e5ull,
-                                              0x3ff44744306832aeull, 0x3fe29be1cff90d94ull,
-                                              0x3fc42210f88b9d43ull, 0x3f971d0907ea7a92ull,
-                                              0x0ull>(x)
+                                             0x3fefff5a9e697ae2ull, 0x3ff9fa202deb88e5ull,
+                                             0x3ff44744306832aeull, 0x3fe29be1cff90d94ull,
+                                             0x3fc42210f88b9d43ull, 0x3f971d0907ea7a92ull,
+                                             0x0ull>(x)
                     / detail::horner_scalar<double,
                                             0x3ff0000000000000ull, 0x400602f24bf3fdb6ull,
                                             0x400afd487397568full, 0x400315ffdfd5ce91ull,
@@ -1686,16 +1710,16 @@ namespace xsimd
             XSIMD_INLINE float stirling_compute<float>(float w) noexcept
             {
                 return detail::horner_scalar<float,
-                                              0x3daaaaab, 0x3b638e39, 0xbb2fb930, 0xb970b359>(w);
+                                             0x3daaaaab, 0x3b638e39, 0xbb2fb930, 0xb970b359>(w);
             }
 
             template <>
             XSIMD_INLINE double stirling_compute<double>(double w) noexcept
             {
                 return detail::horner_scalar<double,
-                                              0x3fb5555555555986ull, 0x3f6c71c71b98c5fdull,
-                                              0xbf65f72607d44fd7ull, 0xbf2e166b27e61d7cull,
-                                              0x3f49cc72592d7293ull>(w);
+                                             0x3fb5555555555986ull, 0x3f6c71c71b98c5fdull,
+                                             0xbf65f72607d44fd7ull, 0xbf2e166b27e61d7cull,
+                                             0x3f49cc72592d7293ull>(w);
             }
 
             template <class T>
@@ -1726,17 +1750,17 @@ namespace xsimd
             XSIMD_INLINE float tgamma_kernel_float(float x) noexcept
             {
                 return detail::horner_scalar<float,
-                                              0x3f800000UL, 0x3ed87799UL, 0x3ed2d411UL, 0x3da82a34UL,
-                                              0x3d93ae7cUL, 0x3b91db14UL, 0x3ba90c99UL, 0x3ad28b22UL>(x);
+                                             0x3f800000UL, 0x3ed87799UL, 0x3ed2d411UL, 0x3da82a34UL,
+                                             0x3d93ae7cUL, 0x3b91db14UL, 0x3ba90c99UL, 0x3ad28b22UL>(x);
             }
 
             XSIMD_INLINE double tgamma_kernel_double(double x) noexcept
             {
                 return detail::horner_scalar<double,
-                                              0x3ff0000000000000ULL, 0x3fdfa1373993e312ULL,
-                                              0x3fca8da9dcae7d31ULL, 0x3fa863d918c423d3ULL,
-                                              0x3f8557cde9db14b0ULL, 0x3f5384e3e686bfabULL,
-                                              0x3f24fcb839982153ULL>(x)
+                                             0x3ff0000000000000ULL, 0x3fdfa1373993e312ULL,
+                                             0x3fca8da9dcae7d31ULL, 0x3fa863d918c423d3ULL,
+                                             0x3f8557cde9db14b0ULL, 0x3f5384e3e686bfabULL,
+                                             0x3f24fcb839982153ULL>(x)
                     / detail::horner_scalar<double,
                                             0x3ff0000000000000ULL, 0x3fb24944c9cd3c51ULL,
                                             0xbfce071a9d4287c2ULL, 0x3fa25779e33fde67ULL,
@@ -1800,8 +1824,7 @@ namespace xsimd
                     z = z / x;
                     x = x + T(1.);
                 }
-                x = z * (sizeof(T) == 4 ? detail::tgamma_kernel_float(x - T(2.))
-                                        : detail::tgamma_kernel_double(x - T(2.)));
+                x = z * (sizeof(T) == 4 ? detail::tgamma_kernel_float(x - T(2.)) : detail::tgamma_kernel_double(x - T(2.)));
 #ifndef XSIMD_NO_INFINITIES
                 return inf_result ? a : x;
 #else
@@ -1813,29 +1836,29 @@ namespace xsimd
             XSIMD_INLINE float gammalnB(float x) noexcept
             {
                 return detail::horner_scalar<float,
-                                              0x3ed87730, 0x3ea51a64, 0xbd89f07e, 0x3ca89ed8,
-                                              0xbbf164fd, 0x3b3ba883, 0xbaabeab1, 0x3a1ebb94>(x);
+                                             0x3ed87730, 0x3ea51a64, 0xbd89f07e, 0x3ca89ed8,
+                                             0xbbf164fd, 0x3b3ba883, 0xbaabeab1, 0x3a1ebb94>(x);
             }
 
             XSIMD_INLINE float gammalnC(float x) noexcept
             {
                 return detail::horner_scalar<float,
-                                              0xbf13c468, 0x3f528d34, 0xbecd27a8, 0x3e8a898b,
-                                              0xbe53c04f, 0x3e2d4dab, 0xbe22d329, 0x3e0c3c4f>(x);
+                                             0xbf13c468, 0x3f528d34, 0xbecd27a8, 0x3e8a898b,
+                                             0xbe53c04f, 0x3e2d4dab, 0xbe22d329, 0x3e0c3c4f>(x);
             }
 
             XSIMD_INLINE float gammaln2(float x) noexcept
             {
                 return detail::horner_scalar<float,
-                                              0x3daaaa94, 0xbb358701, 0x3a31fd69>(x);
+                                             0x3daaaa94, 0xbb358701, 0x3a31fd69>(x);
             }
 
             XSIMD_INLINE double gammaln1(double x) noexcept
             {
                 return detail::horner_scalar<double,
-                                              0xc12a0c675418055eull, 0xc13a45890219f20bull,
-                                              0xc131bc82f994db51ull, 0xc1143d73f89089e5ull,
-                                              0xc0e2f234355bb93eull, 0xc09589018ff36761ull>(x)
+                                             0xc12a0c675418055eull, 0xc13a45890219f20bull,
+                                             0xc131bc82f994db51ull, 0xc1143d73f89089e5ull,
+                                             0xc0e2f234355bb93eull, 0xc09589018ff36761ull>(x)
                     / detail::horner_scalar<double,
                                             0xc13ece4b6a11e14aull, 0xc1435255892ff34cull,
                                             0xc131628671950043ull, 0xc10aeb84b9744c9bull,
@@ -1846,9 +1869,9 @@ namespace xsimd
             XSIMD_INLINE double gammalnA(double x) noexcept
             {
                 return detail::horner_scalar<double,
-                                              0x3fb555555555554bull, 0xbf66c16c16b0a5a1ull,
-                                              0x3f4a019f20dc5ebbull, 0xbf437fbdb580e943ull,
-                                              0x3f4a985027336661ull>(x);
+                                             0x3fb555555555554bull, 0xbf66c16c16b0a5a1ull,
+                                             0x3f4a019f20dc5ebbull, 0xbf437fbdb580e943ull,
+                                             0x3f4a985027336661ull>(x);
             }
 
             XSIMD_INLINE float lgamma_negative(float q, float w) noexcept
@@ -2137,7 +2160,8 @@ namespace xsimd
         XSIMD_INLINE double lgamma(double a) noexcept
         {
             bool inf_result = (a <= 0.) && detail::is_flint(a);
-            float _ = 0.f; (void)_;
+            float _ = 0.f;
+            (void)_;
             double x = inf_result ? detail::nan_like_batch<double>() : a;
             double q = detail::abs_scalar(x);
 #ifndef XSIMD_NO_INFINITIES

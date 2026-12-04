@@ -33,9 +33,9 @@ TEST_SUITE("ScalarMathVsBatch")
 }
 #else
 
-#include <cstring>
-
 #include "xsimd/xsimd.hpp"
+
+#include <cstring>
 
 // doctest's ConsoleReporter formats elapsed time with log10; provide the
 // symbol from the libm-free xsimd scalar kernel so nothing is pulled
@@ -89,67 +89,67 @@ namespace
 #if defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
 // No SIMD architecture at all (generic cross builds): batch<T> cannot
 // be instantiated, both suites are skipped.
-#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
-    TEST_SUITE("ScalarMathVsBatchDouble")                                           \
-    {                                                                               \
-        TEST_CASE(#Func * doctest::skip())                                          \
-        {                                                                           \
-        }                                                                           \
-    }                                                                               \
-    TEST_SUITE("ScalarMathVsBatchFloat")                                            \
-    {                                                                               \
-        TEST_CASE(#Func * doctest::skip())                                          \
-        {                                                                           \
-        }                                                                           \
+#define SCALAR_BATCH_BIT_TEST(Func, InputArray) \
+    TEST_SUITE("ScalarMathVsBatchDouble")       \
+    {                                           \
+        TEST_CASE(#Func * doctest::skip())      \
+        {                                       \
+        }                                       \
+    }                                           \
+    TEST_SUITE("ScalarMathVsBatchFloat")        \
+    {                                           \
+        TEST_CASE(#Func * doctest::skip())      \
+        {                                       \
+        }                                       \
     }
 #elif XSIMD_WITH_NEON && !XSIMD_WITH_NEON64
 // 32-bit NEON (armv7) has no batch<double> in the default arch; the
 // double bit-exactness checks cannot be compiled there, so the double
 // suite is skipped and only the float one runs.
-#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
-    TEST_SUITE("ScalarMathVsBatchDouble")                                           \
-    {                                                                               \
-        TEST_CASE(#Func * doctest::skip())                                          \
-        {                                                                           \
-        }                                                                           \
-    }                                                                               \
-    TEST_SUITE("ScalarMathVsBatchFloat")                                            \
-    {                                                                               \
-        TEST_CASE(#Func)                                                            \
-        {                                                                           \
-            for (double x : InputArray)                                             \
-            {                                                                       \
-                CAPTURE(x);                                                         \
-                CHECK(same_bits(xsimd::scalar::Func(static_cast<float>(x)),          \
-                                  xsimd::Func(xsimd::batch<float>(static_cast<float>(x))).get(0))); \
-            }                                                                       \
-        }                                                                           \
+#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                                   \
+    TEST_SUITE("ScalarMathVsBatchDouble")                                                         \
+    {                                                                                             \
+        TEST_CASE(#Func * doctest::skip())                                                        \
+        {                                                                                         \
+        }                                                                                         \
+    }                                                                                             \
+    TEST_SUITE("ScalarMathVsBatchFloat")                                                          \
+    {                                                                                             \
+        TEST_CASE(#Func)                                                                          \
+        {                                                                                         \
+            for (double x : InputArray)                                                           \
+            {                                                                                     \
+                CAPTURE(x);                                                                       \
+                CHECK(same_bits(xsimd::scalar::Func(static_cast<float>(x)),                       \
+                                xsimd::Func(xsimd::batch<float>(static_cast<float>(x))).get(0))); \
+            }                                                                                     \
+        }                                                                                         \
     }
 #else
-#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
-    TEST_SUITE("ScalarMathVsBatchDouble")                                           \
-    {                                                                               \
-        TEST_CASE(#Func)                                                            \
-        {                                                                           \
-            for (double x : InputArray)                                             \
-            {                                                                       \
-                CAPTURE(x);                                                         \
-                CHECK(same_bits(xsimd::scalar::Func(x),                             \
-                                  xsimd::Func(xsimd::batch<double>(x)).get(0)));     \
-            }                                                                       \
-        }                                                                           \
-    }                                                                               \
-    TEST_SUITE("ScalarMathVsBatchFloat")                                            \
-    {                                                                               \
-        TEST_CASE(#Func)                                                            \
-        {                                                                           \
-            for (double x : InputArray)                                             \
-            {                                                                       \
-                CAPTURE(x);                                                         \
-                CHECK(same_bits(xsimd::scalar::Func(static_cast<float>(x)),          \
-                                  xsimd::Func(xsimd::batch<float>(static_cast<float>(x))).get(0))); \
-            }                                                                       \
-        }                                                                           \
+#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                                   \
+    TEST_SUITE("ScalarMathVsBatchDouble")                                                         \
+    {                                                                                             \
+        TEST_CASE(#Func)                                                                          \
+        {                                                                                         \
+            for (double x : InputArray)                                                           \
+            {                                                                                     \
+                CAPTURE(x);                                                                       \
+                CHECK(same_bits(xsimd::scalar::Func(x),                                           \
+                                xsimd::Func(xsimd::batch<double>(x)).get(0)));                    \
+            }                                                                                     \
+        }                                                                                         \
+    }                                                                                             \
+    TEST_SUITE("ScalarMathVsBatchFloat")                                                          \
+    {                                                                                             \
+        TEST_CASE(#Func)                                                                          \
+        {                                                                                         \
+            for (double x : InputArray)                                                           \
+            {                                                                                     \
+                CAPTURE(x);                                                                       \
+                CHECK(same_bits(xsimd::scalar::Func(static_cast<float>(x)),                       \
+                                xsimd::Func(xsimd::batch<float>(static_cast<float>(x))).get(0))); \
+            }                                                                                     \
+        }                                                                                         \
     }
 #endif
 

@@ -8,14 +8,14 @@
  ****************************************************************************/
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "xsimd/xsimd.hpp"
+
 #include <doctest/doctest.h>
 
 #include <cmath>
 #include <complex>
 #include <cstdint>
 #include <limits>
-
-#include "xsimd/xsimd.hpp"
 
 TEST_SUITE("ScalarArithmetic")
 {
