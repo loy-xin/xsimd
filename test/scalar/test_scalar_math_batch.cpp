@@ -1,26 +1,3 @@
-/***************************************************************************
- * Copyright (c) Johan Mabille, Sylvain Corlay, Wolf Vollprecht and         *
- * Martin Renou                                                             *
- * Copyright (c) QuantStack                                                 *
- * Copyright (c) Serge Guelton                                              *
- *                                                                          *
- * Distributed under the terms of the BSD 3-Clause License.                 #
- * The full license is in the file LICENSE, distributed with this software. #
- ****************************************************************************/
-
-// UT 2: scalar math entry points vs the batch kernels.
-//
-// Requirements verified here:
-//  * results are BIT-IDENTICAL to the corresponding batch computation
-//    (memcmp on the object representation, NaNs included);
-//  * the test binary does not reference any libm symbol (checked by the
-//    accompanying CMake target, which links without libm and greps the
-//    dynamic symbol table).
-//
-// Defining XSIMD_SCALAR_FAST_MATH compiles the scalar kernels without
-// NaN/Inf special-case handling for performance; the bit-exactness
-// checks are SKIPPED entirely in that configuration.
-
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
@@ -86,32 +63,24 @@ namespace
     };
 }
 
-// The macro expands to two test cases on one source line; TEST_SUITE
-// blocks there would collide (doctest names their anonymous namespaces
-// after __LINE__ on toolchains without __COUNTER__), so each TEST_CASE
-// carries its suite via the doctest::test_suite decorator instead.
+// One TEST_CASE per function: doctest derives the anonymous function
+// name from the source line on toolchains without __COUNTER__, so two
+// TEST_CASEs expanded from a single macro invocation would collide.
+// The double and float comparisons live in the same test case, tagged
+// as such in the failure message via INFO.
 #if defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
 // No SIMD architecture at all (generic cross builds): batch<T> cannot
-// be instantiated, both suites are skipped.
-#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                  \
-    TEST_CASE(#Func " [double]" * doctest::test_suite("ScalarMathVsBatchDouble") \
-              * doctest::skip())                                                 \
-    {                                                                            \
-    }                                                                            \
-    TEST_CASE(#Func " [float]" * doctest::test_suite("ScalarMathVsBatchFloat")   \
-              * doctest::skip())                                                 \
-    {                                                                            \
+// be instantiated, the bit-exactness checks are skipped.
+#define SCALAR_BATCH_BIT_TEST(Func, InputArray)               \
+    TEST_CASE(#Func* doctest::test_suite("ScalarMathVsBatch") \
+              * doctest::skip())                              \
+    {                                                         \
     }
 #elif XSIMD_WITH_NEON && !XSIMD_WITH_NEON64
-// 32-bit NEON (armv7) has no batch<double> in the default arch; the
-// double bit-exactness checks cannot be compiled there, so the double
-// suite is skipped and only the float one runs.
+// 32-bit NEON (armv7) has no batch<double> in the default arch; only
+// the float comparisons can run there.
 #define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                               \
-    TEST_CASE(#Func " [double]" * doctest::test_suite("ScalarMathVsBatchDouble")              \
-              * doctest::skip())                                                              \
-    {                                                                                         \
-    }                                                                                         \
-    TEST_CASE(#Func " [float]" * doctest::test_suite("ScalarMathVsBatchFloat"))               \
+    TEST_CASE(#Func* doctest::test_suite("ScalarMathVsBatch"))                                \
     {                                                                                         \
         for (double x : InputArray)                                                           \
         {                                                                                     \
@@ -122,7 +91,7 @@ namespace
     }
 #else
 #define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                               \
-    TEST_CASE(#Func " [double]" * doctest::test_suite("ScalarMathVsBatchDouble"))             \
+    TEST_CASE(#Func* doctest::test_suite("ScalarMathVsBatch"))                                \
     {                                                                                         \
         for (double x : InputArray)                                                           \
         {                                                                                     \
@@ -130,9 +99,6 @@ namespace
             CHECK(same_bits(xsimd::scalar::Func(x),                                           \
                             xsimd::Func(xsimd::batch<double>(x)).get(0)));                    \
         }                                                                                     \
-    }                                                                                         \
-    TEST_CASE(#Func " [float]" * doctest::test_suite("ScalarMathVsBatchFloat"))               \
-    {                                                                                         \
         for (double x : InputArray)                                                           \
         {                                                                                     \
             CAPTURE(x);                                                                       \
@@ -154,51 +120,55 @@ SCALAR_BATCH_BIT_TEST(log, log_inputs)
 // cot / coth have no batch counterpart; they are defined as 1/tan and
 // 1/tanh respectively on both sides, so compare against that.
 #if !defined(XSIMD_NO_SUPPORTED_ARCHITECTURE) && !(XSIMD_WITH_NEON && !XSIMD_WITH_NEON64)
-TEST_SUITE("ScalarMathVsBatchDouble")
+TEST_CASE("cot" * doctest::test_suite("ScalarMathVsBatch"))
 {
-    TEST_CASE("cot")
+    for (double x : inputs)
     {
-        for (double x : inputs)
-        {
-            CAPTURE(x);
-            CHECK(same_bits(xsimd::scalar::cot(x),
-                            1.0 / xsimd::tan(xsimd::batch<double>(x)).get(0)));
-        }
+        CAPTURE(x);
+        CHECK(same_bits(xsimd::scalar::cot(x),
+                        1.0 / xsimd::tan(xsimd::batch<double>(x)).get(0)));
     }
-
-    TEST_CASE("coth")
+    for (double x : inputs)
     {
-        for (double x : inputs)
-        {
-            CAPTURE(x);
-            CHECK(same_bits(xsimd::scalar::coth(x),
-                            1.0 / xsimd::tanh(xsimd::batch<double>(x)).get(0)));
-        }
+        CAPTURE(x);
+        CHECK(same_bits(xsimd::scalar::cot(static_cast<float>(x)),
+                        1.0f / xsimd::tan(xsimd::batch<float>(static_cast<float>(x))).get(0)));
     }
 }
-#endif
 
-#if !defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
-TEST_SUITE("ScalarMathVsBatchFloat")
+TEST_CASE("coth" * doctest::test_suite("ScalarMathVsBatch"))
 {
-    TEST_CASE("cot")
+    for (double x : inputs)
     {
-        for (double x : inputs)
-        {
-            CAPTURE(x);
-            CHECK(same_bits(xsimd::scalar::cot(static_cast<float>(x)),
-                            1.0f / xsimd::tan(xsimd::batch<float>(static_cast<float>(x))).get(0)));
-        }
+        CAPTURE(x);
+        CHECK(same_bits(xsimd::scalar::coth(x),
+                        1.0 / xsimd::tanh(xsimd::batch<double>(x)).get(0)));
     }
-
-    TEST_CASE("coth")
+    for (double x : inputs)
     {
-        for (double x : inputs)
-        {
-            CAPTURE(x);
-            CHECK(same_bits(xsimd::scalar::coth(static_cast<float>(x)),
-                            1.0f / xsimd::tanh(xsimd::batch<float>(static_cast<float>(x))).get(0)));
-        }
+        CAPTURE(x);
+        CHECK(same_bits(xsimd::scalar::coth(static_cast<float>(x)),
+                        1.0f / xsimd::tanh(xsimd::batch<float>(static_cast<float>(x))).get(0)));
+    }
+}
+#elif !defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
+TEST_CASE("cot" * doctest::test_suite("ScalarMathVsBatch"))
+{
+    for (double x : inputs)
+    {
+        CAPTURE(x);
+        CHECK(same_bits(xsimd::scalar::cot(static_cast<float>(x)),
+                        1.0f / xsimd::tan(xsimd::batch<float>(static_cast<float>(x))).get(0)));
+    }
+}
+
+TEST_CASE("coth" * doctest::test_suite("ScalarMathVsBatch"))
+{
+    for (double x : inputs)
+    {
+        CAPTURE(x);
+        CHECK(same_bits(xsimd::scalar::coth(static_cast<float>(x)),
+                        1.0f / xsimd::tanh(xsimd::batch<float>(static_cast<float>(x))).get(0)));
     }
 }
 #endif
