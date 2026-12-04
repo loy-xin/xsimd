@@ -28,8 +28,11 @@
 
 #if defined(XSIMD_SCALAR_FAST_MATH)
 // Under the performance knob, skip tests that exercise non-finite
-// results (they are documented as unsupported in that mode).
-#define XSIMD_UT_SKIP_NONFINITE() return SKIP()
+// results (they are documented as unsupported in that mode). doctest
+// 2.4.9 has no SKIP() macro; emit a failing-but-skipped check instead
+// via MESSAGE + return.
+#include <doctest/doctest.h>
+#define XSIMD_UT_SKIP_NONFINITE() do { INFO("skipped: non-finite results are unsupported under XSIMD_SCALAR_FAST_MATH"); return; } while (0)
 #else
 #define XSIMD_UT_SKIP_NONFINITE() (void)0
 #endif

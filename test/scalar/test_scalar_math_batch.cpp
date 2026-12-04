@@ -27,9 +27,8 @@
 #if defined(XSIMD_SCALAR_FAST_MATH)
 TEST_SUITE("ScalarMathVsBatch")
 {
-    TEST_CASE("SkippedUnderFastMath")
+    TEST_CASE("SkippedUnderFastMath" * doctest::skip())
     {
-        SKIP();
     }
 }
 #else
@@ -89,32 +88,29 @@ namespace
 
 #if defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
 // No SIMD architecture at all (generic cross builds): batch<T> cannot
-// be instantiated, both suites report SKIP.
+// be instantiated, both suites are skipped.
 #define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
     TEST_SUITE("ScalarMathVsBatchDouble")                                           \
     {                                                                               \
-        TEST_CASE(#Func)                                                            \
+        TEST_CASE(#Func * doctest::skip())                                          \
         {                                                                           \
-            SKIP();                                                                 \
         }                                                                           \
     }                                                                               \
     TEST_SUITE("ScalarMathVsBatchFloat")                                            \
     {                                                                               \
-        TEST_CASE(#Func)                                                            \
+        TEST_CASE(#Func * doctest::skip())                                          \
         {                                                                           \
-            SKIP();                                                                 \
         }                                                                           \
     }
 #elif XSIMD_WITH_NEON && !XSIMD_WITH_NEON64
 // 32-bit NEON (armv7) has no batch<double> in the default arch; the
 // double bit-exactness checks cannot be compiled there, so the double
-// suite reports SKIP and only the float one runs.
+// suite is skipped and only the float one runs.
 #define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
     TEST_SUITE("ScalarMathVsBatchDouble")                                           \
     {                                                                               \
-        TEST_CASE(#Func)                                                            \
+        TEST_CASE(#Func * doctest::skip())                                          \
         {                                                                           \
-            SKIP();                                                                 \
         }                                                                           \
     }                                                                               \
     TEST_SUITE("ScalarMathVsBatchFloat")                                            \
