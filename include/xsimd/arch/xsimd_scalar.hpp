@@ -376,13 +376,6 @@ namespace xsimd
     // proj: mirror of the batch projection onto the Riemann sphere; real
     // arguments convert to complex first, mirroring std::proj.
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, std::complex<T>>
-    proj(T const& v) noexcept
-    {
-        return (xsimd::proj)(std::complex<T>(v, T(0.)));
-    }
-
-    template <typename T>
     XSIMD_INLINE std::complex<T> proj(const std::complex<T>& v) noexcept
     {
         T inf = scalar::detail::inf_scalar(T());
@@ -391,6 +384,13 @@ namespace xsimd
         if (isinf_re || isinf_im)
             return std::complex<T>(inf, v.imag() < T(0.) ? -T(0.) : T(0.));
         return v;
+    }
+
+    template <typename T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, std::complex<T>>
+    proj(T const& v) noexcept
+    {
+        return (xsimd::proj)(std::complex<T>(v, T(0.)));
     }
 
     // erf / erfc / lgamma / tgamma route to the scalar gamma kernels

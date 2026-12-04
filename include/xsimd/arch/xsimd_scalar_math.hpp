@@ -62,15 +62,38 @@ namespace xsimd
             // Empty inline-asm no-op preventing reassociation / contraction
             // of the surrounding expression, mirroring
             // kernel::detail::reassociation_barrier for scalar code paths.
+            // Register constraints per target, as in the batch barrier:
+            //   x86  "+x", ARM "+w", PPC "+wa", RISC-V scalar "+f",
+            //   "+m" fallback on unknown targets.
             template <class T>
             XSIMD_INLINE void scalar_reassociation_barrier(T& x) noexcept
             {
-#if defined(__GNUC__)
+#if XSIMD_REASSOCIATIVE_MATH && XSIMD_WITH_INLINE_ASM && !defined(__EMSCRIPTEN__)
+#if XSIMD_WITH_SSE2
                 __asm__ volatile("" : "+x"(x));
+#elif XSIMD_WITH_NEON || XSIMD_WITH_SVE
+                __asm__ volatile("" : "+w"(x));
+#elif XSIMD_WITH_VSX
+                __asm__ volatile("" : "+wa"(x));
+#else
+                __asm__ volatile("" : "+m"(x));
+#endif
 #else
                 (void)x;
 #endif
             }
+
+#if XSIMD_REASSOCIATIVE_MATH && XSIMD_WITH_INLINE_ASM && defined(__riscv)
+            XSIMD_INLINE void scalar_reassociation_barrier(float& x) noexcept
+            {
+                __asm__ volatile("" : "+f"(x));
+            }
+
+            XSIMD_INLINE void scalar_reassociation_barrier(double& x) noexcept
+            {
+                __asm__ volatile("" : "+f"(x));
+            }
+#endif
 
             template <class T>
             XSIMD_INLINE T sign_bit_of(T x) noexcept
@@ -230,7 +253,7 @@ namespace xsimd
                 }
                 else
                 {
-#if defined(__FMA__) || defined(__FP_FAST_FMA__)
+#if defined(__FMA__) || defined(__FP_FAST_FMA)
                     return __builtin_fma(x, y, z);
 #else
                     return x * y + z;
@@ -250,7 +273,7 @@ namespace xsimd
             }
 
             template <class T, uint64_t c0>
-            XSIMD_INLINE T horner_scalar(const T& x) noexcept
+            XSIMD_INLINE T horner_scalar(const T&) noexcept
             {
                 return coef_scalar<T, c0>();
             }
@@ -1841,7 +1864,7 @@ namespace xsimd
             XSIMD_INLINE float lgamma_other_float(float x) noexcept
             {
                 bool xlt650 = x < 6.5f;
-                float r0x = x, r0z = x, r0s = 1.f, r1 = 0.f;
+                float r0x = x, r0z = x, r0s = 1.f;
                 float p = detail::nan_like_batch<float>();
                 if (xlt650)
                 {
@@ -1945,7 +1968,6 @@ namespace xsimd
         XSIMD_INLINE float erf(float self) noexcept
         {
             float x = detail::abs_scalar(self);
-            float r1 = 0.f;
             bool test1 = x < 2.f / 3.f;
             if (test1)
                 return self * detail::erf1_float(x * x);

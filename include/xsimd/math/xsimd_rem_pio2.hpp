@@ -152,7 +152,7 @@ namespace xsimd
         XSIMD_INLINE double rem_pio2_floor(double x) noexcept
         {
             int32_t i0, i1, j0;
-            std::uint32_t i, j;
+            std::uint32_t i;
             GET_HIGH_WORD(i0, x);
             GET_LOW_WORD(i1, x);
             j0 = ((i0 >> 20) & 0x7ff) - 0x3ff;
