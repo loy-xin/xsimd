@@ -98,12 +98,26 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU"
     target_link_options(test_xsimd_scalar_batch PRIVATE
         -nostdlib++ -nodefaultlibs -no-pie)
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        # libc++ flavour
-        target_link_libraries(test_xsimd_scalar_batch PRIVATE
-            "-Wl,--start-group"
-            -Wl,-Bstatic c++ c++abi
-            "-Wl,--end-group"
-            -Wl,-Bdynamic c pthread dl)
+        # Ask the driver where its libc++ is: -print-file-name echoes the
+        # argument back verbatim when the library is not installed, which
+        # is how we detect a libstdc++-flavoured clang.
+        execute_process(COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libc++.a
+            OUTPUT_VARIABLE _clang_libcpp OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if (NOT (_clang_libcpp STREQUAL "libc++.a" OR _clang_libcpp STREQUAL ""))
+            # libc++ flavour
+            target_link_libraries(test_xsimd_scalar_batch PRIVATE
+                "-Wl,--start-group"
+                -Wl,-Bstatic c++ c++abi
+                "-Wl,--end-group"
+                -Wl,-Bdynamic c pthread dl)
+        else()
+            # libstdc++ flavour clang: static libstdc++ + libgcc_eh.
+            target_link_libraries(test_xsimd_scalar_batch PRIVATE
+                "-Wl,--start-group"
+                -Wl,-Bstatic stdc++ gcc_eh gcc
+                "-Wl,--end-group"
+                -Wl,-Bdynamic c pthread dl)
+        endif()
         execute_process(COMMAND ${CMAKE_CXX_COMPILER} -print-resource-dir
             OUTPUT_VARIABLE _clang_resdir OUTPUT_STRIP_TRAILING_WHITESPACE)
         # Ubuntu/Debian clang packages do not always ship the compiler-rt
