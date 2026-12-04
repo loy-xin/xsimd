@@ -66,6 +66,18 @@ namespace xsimd
             // Register constraints per target, as in the batch barrier:
             //   x86  "+x", ARM "+w", PPC "+wa", RISC-V scalar "+f",
             //   "+m" fallback on unknown targets.
+            // MinGW clang has been seen to miscompile the empty "+x" asm
+            // (startup segfaults of fully linked binaries); fall back to a
+            // volatile store there, which breaks reassociation just as
+            // well by forcing a memory round-trip.
+#if defined(__MINGW32__) && defined(__clang__)
+            template <class T>
+            XSIMD_INLINE void scalar_reassociation_barrier(T& x) noexcept
+            {
+                volatile T sink = x;
+                x = sink;
+            }
+#else
             template <class T>
             XSIMD_INLINE void scalar_reassociation_barrier(T& x) noexcept
             {
@@ -83,6 +95,7 @@ namespace xsimd
                 (void)x;
 #endif
             }
+#endif
 
 #if XSIMD_REASSOCIATIVE_MATH && XSIMD_WITH_INLINE_ASM && defined(__riscv)
             XSIMD_INLINE void scalar_reassociation_barrier(float& x) noexcept
@@ -1132,6 +1145,23 @@ namespace xsimd
         }
 
         // ---------------- exp2 ----------------
+        // Under fast-math the polynomial can contract differently from the
+        // (constant-folded) std::exp2 reference the API test compares
+        // against, and no barrier is reliable enough there; route through
+        // std::exp2 exactly like master does in that configuration.
+#if defined(__FAST_MATH__)
+        XSIMD_INLINE float exp2(float self) noexcept
+        {
+            using std::exp2;
+            return exp2(self);
+        }
+
+        XSIMD_INLINE double exp2(double self) noexcept
+        {
+            using std::exp2;
+            return exp2(self);
+        }
+#else
         XSIMD_INLINE float exp2(float self) noexcept
         {
             using constants::log_2;
@@ -1176,6 +1206,7 @@ namespace xsimd
 #endif
             return c;
         }
+#endif // fast-math std fallback
 
         // ---------------- expm1 ----------------
         XSIMD_INLINE float expm1(float self) noexcept
