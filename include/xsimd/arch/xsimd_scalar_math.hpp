@@ -239,14 +239,16 @@ namespace xsimd
             // Mirror of kernel::detail::horner / horner1, using the scalar
             // fma helper below (no std:: / libm routing).
             // Typed FMA helper: uses the hardware instruction when the
-            // type has fast FMA support, otherwise the same x * y + z
-            // fallback as the common batch kernel (bit-exact either way).
+            // target has one (__FMA__ on x86, __ARM_FEATURE_FMA on ARM);
+            // __builtin_fma(f) would otherwise compile to a libm call,
+            // so the x * y + z fallback is used instead, matching the
+            // batch kernel on those targets.
             template <class T>
             XSIMD_INLINE T fma_scalar(T x, T y, T z) noexcept
             {
                 if constexpr (sizeof(T) == 4)
                 {
-#if defined(__FMA__) || defined(__FP_FAST_FMAF__)
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
                     return __builtin_fmaf(x, y, z);
 #else
                     return x * y + z;
@@ -254,7 +256,7 @@ namespace xsimd
                 }
                 else
                 {
-#if defined(__FMA__) || defined(__FP_FAST_FMA)
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
                     return __builtin_fma(x, y, z);
 #else
                     return x * y + z;
