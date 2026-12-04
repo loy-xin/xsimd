@@ -264,7 +264,15 @@ namespace xsimd
 #if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
                     return __builtin_fmaf(x, y, z);
 #else
-                    return x * y + z;
+                    T r = x * y + z;
+                    // /fp:fast may contract or reassociate x*y+z (changing
+                    // its rounding); the batch kernels keep the exact
+                    // two-rounding form, so guard the fallback with the
+                    // barrier when one is available.
+#if XSIMD_REASSOCIATIVE_MATH && XSIMD_WITH_INLINE_ASM
+                    detail::scalar_reassociation_barrier(r);
+#endif
+                    return r;
 #endif
                 }
                 else
@@ -272,7 +280,11 @@ namespace xsimd
 #if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
                     return __builtin_fma(x, y, z);
 #else
-                    return x * y + z;
+                    T r = x * y + z;
+#if XSIMD_REASSOCIATIVE_MATH && XSIMD_WITH_INLINE_ASM
+                    detail::scalar_reassociation_barrier(r);
+#endif
+                    return r;
 #endif
                 }
             }
