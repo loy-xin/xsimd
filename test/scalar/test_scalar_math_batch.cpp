@@ -87,10 +87,28 @@ namespace
     };
 }
 
-#if XSIMD_WITH_NEON && !XSIMD_WITH_NEON64
-// 32-bit NEON has no batch<double> in the default arch; the double
-// bit-exactness checks cannot be compiled there, so the double suites
-// just report SKIP and only the float ones run.
+#if defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
+// No SIMD architecture at all (generic cross builds): batch<T> cannot
+// be instantiated, both suites report SKIP.
+#define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
+    TEST_SUITE("ScalarMathVsBatchDouble")                                           \
+    {                                                                               \
+        TEST_CASE(#Func)                                                            \
+        {                                                                           \
+            SKIP();                                                                 \
+        }                                                                           \
+    }                                                                               \
+    TEST_SUITE("ScalarMathVsBatchFloat")                                            \
+    {                                                                               \
+        TEST_CASE(#Func)                                                            \
+        {                                                                           \
+            SKIP();                                                                 \
+        }                                                                           \
+    }
+#elif XSIMD_WITH_NEON && !XSIMD_WITH_NEON64
+// 32-bit NEON (armv7) has no batch<double> in the default arch; the
+// double bit-exactness checks cannot be compiled there, so the double
+// suite reports SKIP and only the float one runs.
 #define SCALAR_BATCH_BIT_TEST(Func, InputArray)                                     \
     TEST_SUITE("ScalarMathVsBatchDouble")                                           \
     {                                                                               \
@@ -150,7 +168,7 @@ SCALAR_BATCH_BIT_TEST(log, log_inputs)
 
 // cot / coth have no batch counterpart; they are defined as 1/tan and
 // 1/tanh respectively on both sides, so compare against that.
-#if !(XSIMD_WITH_NEON && !XSIMD_WITH_NEON64)
+#if !defined(XSIMD_NO_SUPPORTED_ARCHITECTURE) && !(XSIMD_WITH_NEON && !XSIMD_WITH_NEON64)
 TEST_SUITE("ScalarMathVsBatchDouble")
 {
     TEST_CASE("cot")
@@ -175,6 +193,7 @@ TEST_SUITE("ScalarMathVsBatchDouble")
 }
 #endif
 
+#if !defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
 TEST_SUITE("ScalarMathVsBatchFloat")
 {
     TEST_CASE("cot")
@@ -197,5 +216,6 @@ TEST_SUITE("ScalarMathVsBatchFloat")
         }
     }
 }
+#endif
 
 #endif // XSIMD_SCALAR_FAST_MATH
