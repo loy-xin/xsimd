@@ -78,11 +78,11 @@ namespace xsimd
             {
                 constexpr unsigned shift = 8 * sizeof(T) - 1;
                 auto adj = std::is_signed_v<T> ? ((x ^ y) & 0x1) : (((x ^ y) << shift) >> shift);
-                return ::xsimd::kernel::avg(x, y, A {}) + adj;
+                return ::xsimd::kernel::avg(x, y, A { }) + adj;
             }
             else
             {
-                return ::xsimd::kernel::avg(x, y, A {});
+                return ::xsimd::kernel::avg(x, y, A { });
             }
         }
 
@@ -98,7 +98,7 @@ namespace xsimd
             template <class A, class T_out, class T_in>
             XSIMD_INLINE batch<T_out, A> batch_cast(batch<T_in, A> const& self, batch<T_out, A> const& out, requires_arch<common>, with_fast_conversion) noexcept
             {
-                return fast_cast(self, out, A {});
+                return fast_cast(self, out, A { });
             }
 #if defined(__clang__) || __GNUC__
             template <class A, class T_out, class T_in>
@@ -125,7 +125,7 @@ namespace xsimd
         template <class A, class T_out, class T_in>
         XSIMD_INLINE batch<T_out, A> batch_cast(batch<T_in, A> const& self, batch<T_out, A> const& out, requires_arch<common>) noexcept
         {
-            return detail::batch_cast(self, out, A {}, detail::conversion_type<A, T_in, T_out> {});
+            return detail::batch_cast(self, out, A { }, detail::conversion_type<A, T_in, T_out> { });
         }
 
         // bitofsign
@@ -1947,13 +1947,18 @@ namespace xsimd
         namespace detail
         {
             // libm-free round-half-to-even, matching std::nearbyintf /
-            // std::nearbyint under the default rounding mode.
+            // std::nearbyint under the default rounding mode. The
+            // add-and-subtract trick must not be algebraically simplified
+            // away (a + C - C == a under fast-math); the volatile
+            // intermediate also forces the rounding to T that the trick
+            // relies on under x87 excess precision.
             inline float nearbyint_libm_free(float v) noexcept
             {
                 float a = v < 0.f ? -v : v;
                 if (a >= 8388608.f) // >= 2^23: already integral
                     return v;
-                float r = (a + 8388608.f) - 8388608.f; // round half to even
+                volatile float d = a + 8388608.f;
+                float r = d - 8388608.f; // round half to even
                 return v < 0.f ? -r : r;
             }
 
@@ -1962,7 +1967,8 @@ namespace xsimd
                 double a = v < 0. ? -v : v;
                 if (a >= 4503599627370496.) // >= 2^52: already integral
                     return v;
-                double r = (a + 4503599627370496.) - 4503599627370496.;
+                volatile double d = a + 4503599627370496.;
+                double r = d - 4503599627370496.;
                 return v < 0. ? -r : r;
             }
         }
@@ -2129,7 +2135,7 @@ namespace xsimd
         template <class A, class T>
         inline batch<std::complex<T>, A> pow(const batch<T, A>& a, const batch<std::complex<T>, A>& z, requires_arch<common>) noexcept
         {
-            return pow(batch<std::complex<T>, A> { a, batch<T, A> {} }, z);
+            return pow(batch<std::complex<T>, A> { a, batch<T, A> { } }, z);
         }
 
         // reciprocal
@@ -2175,7 +2181,7 @@ namespace xsimd
             template <class Op, class A, class T>
             XSIMD_INLINE T reduce(Op, batch<T, A> const& self, std::integral_constant<unsigned, 1>) noexcept
             {
-                return ::xsimd::kernel::first(self, A {});
+                return ::xsimd::kernel::first(self, A { });
             }
 
             template <class Op, class A, class T, unsigned Lvl>
