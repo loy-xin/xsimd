@@ -379,7 +379,7 @@ namespace xsimd
     XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, std::complex<T>>
     proj(T const& v) noexcept
     {
-        return proj(std::complex<T>(v, T(0.)));
+        return (xsimd::proj)(std::complex<T>(v, T(0.)));
     }
 
     template <typename T>
@@ -873,6 +873,23 @@ namespace xsimd
     XSIMD_INLINE double exp10(const double& x) noexcept
     {
         return ::exp10(x);
+    }
+#elif !defined(__clang__) && defined(__GNUC__) && (__GNUC__ >= 5)
+    XSIMD_INLINE float exp10(const float& x) noexcept
+    {
+        return __builtin_exp10f(x);
+    }
+    XSIMD_INLINE double exp10(const double& x) noexcept
+    {
+        return __builtin_exp10(x);
+    }
+#elif defined(_WIN32)
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
+    XSIMD_INLINE T exp10(const T& x) noexcept
+    {
+        // Very inefficient but other implementations give incorrect results
+        // on Windows
+        return std::pow(T(10), x);
     }
 #else
     template <class T>

@@ -1886,12 +1886,13 @@ namespace xsimd
             real_batch res_re = (fma(d, num.imag(), c * num.real())) / e;
             real_batch res_im = (fms(c, num.imag(), d * num.real())) / e;
             batch_type res(res_re, res_im);
+            batch_type out = select(u == batch_type(1.),
+                                    self,
+                                    select(u.real() <= real_batch(0.),
+                                           logu,
+                                           res));
             // Im(log(1 + z)) = arg(1 + z) has the sign of Im(z). Restore it.
-            return select(u == batch_type(1.),
-                          self,
-                          select(u.real() <= real_batch(0.),
-                                 logu,
-                                 batch_type(res.real(), copysign(res.imag(), self.imag()))));
+            return { out.real(), copysign(out.imag(), self.imag()) };
         }
 
         // mod

@@ -69,6 +69,9 @@ if (XSIMD_SCALAR_FAST_MATH)
     target_compile_definitions(test_xsimd_scalar_batch PRIVATE XSIMD_SCALAR_FAST_MATH)
 endif()
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+    if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(STATUS "test_xsimd_scalar_batch: the no-libm link setup is Linux-only; building without it")
+    else()
     target_link_options(test_xsimd_scalar_batch PRIVATE
         -nostdlib++ -nodefaultlibs -no-pie)
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -92,6 +95,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU"
             -Wl,-Bstatic stdc++ gcc_eh gcc
             "-Wl,--end-group"
             -Wl,-Bdynamic c pthread dl)
+        endif()
     endif()
 endif()
 

@@ -2387,24 +2387,30 @@ namespace xsimd
         XSIMD_INLINE std::complex<T> log1p(const std::complex<T>& val) noexcept
         {
             std::complex<T> u = std::complex<T>(T(1.), T(0.)) + val;
-            if (u == std::complex<T>(T(1.), T(0.)))
-                return val;
-            std::complex<T> logu = xsimd::scalar::log(u);
-            if (u.real() <= T(0.))
-                return logu;
-            std::complex<T> num = detail::cmul(logu, val);
-            T num_re = num.real(), num_im = num.imag();
-            detail::scalar_reassociation_barrier(num_re);
-            detail::scalar_reassociation_barrier(num_im);
-            std::complex<T> den = u - std::complex<T>(T(1.), T(0.));
-            T den_re = den.real(), den_im = den.imag();
-            detail::scalar_reassociation_barrier(den_re);
-            detail::scalar_reassociation_barrier(den_im);
-            std::complex<T> res = detail::cdiv(std::complex<T>(num_re, num_im), std::complex<T>(den_re, den_im));
+            std::complex<T> res = val;
+            if (u != std::complex<T>(T(1.), T(0.)))
+            {
+                std::complex<T> logu = xsimd::scalar::log(u);
+                if (u.real() <= T(0.))
+                {
+                    res = logu;
+                }
+                else
+                {
+                    std::complex<T> num = detail::cmul(logu, val);
+                    T num_re = num.real(), num_im = num.imag();
+                    detail::scalar_reassociation_barrier(num_re);
+                    detail::scalar_reassociation_barrier(num_im);
+                    std::complex<T> den = u - std::complex<T>(T(1.), T(0.));
+                    T den_re = den.real(), den_im = den.imag();
+                    detail::scalar_reassociation_barrier(den_re);
+                    detail::scalar_reassociation_barrier(den_im);
+                    res = detail::cdiv(std::complex<T>(num_re, num_im), std::complex<T>(den_re, den_im));
+                }
+            }
             // Im(log(1 + z)) = arg(1 + z) has the sign of Im(z). Restore it.
             return std::complex<T>(res.real(), xsimd::scalar::copysign(res.imag(), val.imag()));
         }
-
         // the batch kernel divides by the base packed as a complex value,
         // going through the complex division operator; mirror it.
         template <class T>
