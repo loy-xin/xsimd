@@ -90,10 +90,13 @@ if (XSIMD_SCALAR_FAST_MATH)
 endif()
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     # sanitizer builds need their runtime libraries, which -nodefaultlibs
-    # would strip; the no-libm link setup is only for plain native Linux.
+    # would strip; gcc on 32-bit x86 compiles __builtin_fma(f) to a libm
+    # call even with -mfma; the no-libm link setup is only for plain
+    # native 64-bit Linux.
     string(FIND "${CMAKE_CXX_FLAGS}${CMAKE_EXE_LINKER_FLAGS}" "-fsanitize" _sanitizer_pos)
-    if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_CROSSCOMPILING OR NOT _sanitizer_pos EQUAL -1)
-        message(STATUS "test_xsimd_scalar_batch: the no-libm link setup is native-Linux-only without sanitizers; building without it")
+    if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_CROSSCOMPILING OR NOT _sanitizer_pos EQUAL -1
+        OR (CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i[3-6]86)$"))
+        message(STATUS "test_xsimd_scalar_batch: the no-libm link setup is native-64-bit-Linux-only; building without it")
     else()
     # -nostdlib++ is clang-only (gcc gained it in 11 and some CI images
     # still run gcc 10); -nodefaultlibs covers both.
