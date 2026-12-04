@@ -872,6 +872,15 @@ namespace xsimd
     {
         return ::exp10(x);
     }
+#elif defined(__APPLE__) && (MAC_OS_X_VERSION_MIN_REQUIRED > 1080)
+    XSIMD_INLINE float exp10(const float& x) noexcept
+    {
+        return __exp10f(x);
+    }
+    XSIMD_INLINE double exp10(const double& x) noexcept
+    {
+        return __exp10(x);
+    }
 #elif !defined(__clang__) && defined(__GNUC__) && (__GNUC__ >= 5)
     XSIMD_INLINE float exp10(const float& x) noexcept
     {

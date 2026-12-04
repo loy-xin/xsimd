@@ -95,8 +95,15 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU"
     if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_CROSSCOMPILING OR NOT _sanitizer_pos EQUAL -1)
         message(STATUS "test_xsimd_scalar_batch: the no-libm link setup is native-Linux-only without sanitizers; building without it")
     else()
-    target_link_options(test_xsimd_scalar_batch PRIVATE
-        -nostdlib++ -nodefaultlibs -no-pie)
+    # -nostdlib++ is clang-only (gcc gained it in 11 and some CI images
+    # still run gcc 10); -nodefaultlibs covers both.
+    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_link_options(test_xsimd_scalar_batch PRIVATE
+            -nostdlib++ -nodefaultlibs -no-pie)
+    else()
+        target_link_options(test_xsimd_scalar_batch PRIVATE
+            -nodefaultlibs -no-pie)
+    endif()
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # Ask the driver where its libc++ is: -print-file-name echoes the
         # argument back verbatim when the library is not installed, which
