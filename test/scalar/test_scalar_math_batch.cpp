@@ -28,7 +28,7 @@ extern "C" double log10(double x)
 
 extern "C" double ceil(double x)
 {
-    return xsimd::scalar::ceil(x);
+    return xsimd::scalar::detail::ceil_scalar(x);
 }
 #endif
 
