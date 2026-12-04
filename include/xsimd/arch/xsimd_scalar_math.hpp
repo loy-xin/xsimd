@@ -147,10 +147,23 @@ namespace xsimd
                 return bit_cast<T>(as_unsigned_integer_t<T>(sizeof(T) == 4 ? 0x7f800000u : 0x7ff0000000000000ull));
             }
 
+            // Force rounding to the precision of T: gcc -m32 defaults to
+            // x87 math (-mfpmath=387), so inlined intermediates stay in
+            // 80-bit registers and the rounding steps the bit-level
+            // helpers below rely on never happen. A volatile store
+            // rounds to T on every ABI.
+            template <class T>
+            XSIMD_INLINE T round_to_precision(T v) noexcept
+            {
+                volatile T sink = v;
+                return sink;
+            }
+
             // Mirror of kernel::detail::nearbyintf (bit-level, libm-free).
             template <class T>
             XSIMD_INLINE T nearbyint_scalar(T v) noexcept
             {
+                v = round_to_precision(v);
                 T s = sign_bit_of(v);
                 T a = flip_sign(v, s); // |v|
                 // t2n = 2^nmb (8388608 for float, 2^52 for double), built by
@@ -160,7 +173,7 @@ namespace xsimd
                 T t2n = bit_cast<T>(bits_t2n);
                 if (a < t2n)
                 {
-                    T d0 = a + t2n;
+                    T d0 = round_to_precision(a + t2n);
                     return flip_sign(d0 - t2n, s);
                 }
                 return v;
