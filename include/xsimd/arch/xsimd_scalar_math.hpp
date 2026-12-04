@@ -34,6 +34,7 @@
 #include "../types/xsimd_utils.hpp"
 #include "xsimd_constants.hpp"
 
+#include <cmath>
 #include <cstdint>
 
 // XSIMD_SCALAR_FAST_MATH: performance knob for the scalar math entry
@@ -855,6 +856,14 @@ namespace xsimd
             // sqrt via the compiler builtin: lowers to the hardware sqrt
             // instruction (no libm call) and is bit-identical to the batch
             // sqrt, which every SIMD target also computes in hardware.
+            // MSVC has no builtins; std::sqrt is a compiler intrinsic there.
+#if defined(_MSC_VER) && !defined(__clang__)
+            template <class T>
+            XSIMD_INLINE T sqrt_scalar(T x) noexcept
+            {
+                return sizeof(T) == 4 ? T(std::sqrt(float(x))) : T(std::sqrt(x));
+            }
+#else
             template <class T>
             XSIMD_INLINE T sqrt_scalar(T x) noexcept
             {
@@ -865,6 +874,7 @@ namespace xsimd
                 else
                     return __builtin_sqrt(x);
             }
+#endif
 
             template <class T>
             XSIMD_INLINE T hypot_scalar(T a, T b) noexcept
@@ -2174,8 +2184,8 @@ namespace xsimd
             template <class T>
             XSIMD_INLINE std::complex<T> sqrt_complex_impl(const std::complex<T>& z) noexcept
             {
-                constexpr T csqrt_scale_factor = std::is_same<T, float>::value ? T(6.7108864e7f) : T(1.8014398509481984e16);
-                constexpr T csqrt_scale = std::is_same<T, float>::value ? T(1.220703125e-4f) : T(7.450580596923828125e-9);
+                constexpr T csqrt_scale_factor = std::is_same_v<T, float> ? T(6.7108864e7f) : T(1.8014398509481984e16);
+                constexpr T csqrt_scale = std::is_same_v<T, float> ? T(1.220703125e-4f) : T(7.450580596923828125e-9);
                 T x = z.real();
                 T y = z.imag();
                 T sqrt_x = sqrt_scalar(abs_scalar(x));

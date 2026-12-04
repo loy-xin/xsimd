@@ -83,10 +83,28 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU"
             -Wl,-Bdynamic c pthread dl)
         execute_process(COMMAND ${CMAKE_CXX_COMPILER} -print-resource-dir
             OUTPUT_VARIABLE _clang_resdir OUTPUT_STRIP_TRAILING_WHITESPACE)
-        target_link_libraries(test_xsimd_scalar_batch PRIVATE
-            "-Wl,--start-group" gcc_eh
-            "${_clang_resdir}/lib/linux/libclang_rt.builtins-${CMAKE_SYSTEM_PROCESSOR}.a" c
-            "-Wl,--end-group")
+        # Ubuntu/Debian clang packages do not always ship the compiler-rt
+        # builtins archive at the resource-dir location; fall back to the
+        # distribution's llvm directory, then to libgcc for the builtins.
+        set(_clang_builtins "${_clang_resdir}/lib/linux/libclang_rt.builtins-${CMAKE_SYSTEM_PROCESSOR}.a")
+        if (NOT EXISTS "${_clang_builtins}")
+            file(GLOB _clang_builtins_glob
+                "/usr/lib/llvm-*/lib/clang/*/lib/linux/libclang_rt.builtins-${CMAKE_SYSTEM_PROCESSOR}.a")
+            if (_clang_builtins_glob)
+                list(GET _clang_builtins_glob 0 _clang_builtins)
+            endif()
+        endif()
+        if (EXISTS "${_clang_builtins}")
+            target_link_libraries(test_xsimd_scalar_batch PRIVATE
+                "-Wl,--start-group" gcc_eh
+                "${_clang_builtins}" c
+                "-Wl,--end-group")
+        else()
+            message(STATUS "test_xsimd_scalar_batch: libclang_rt.builtins not found; relying on -lgcc for the builtins")
+            target_link_libraries(test_xsimd_scalar_batch PRIVATE
+                "-Wl,--start-group" gcc_eh gcc
+                "-Wl,--end-group")
+        endif()
     else()
         # libstdc++ flavour (GCC): static libstdc++ + libgcc_eh; libgcc
         # provides the builtins, no compiler-rt needed.

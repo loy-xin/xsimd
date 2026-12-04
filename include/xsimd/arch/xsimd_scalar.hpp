@@ -252,7 +252,7 @@ namespace xsimd
         // to the identity or plain arithmetic; only floating-point types go
         // through the bit-level scalar kernels.
         template <typename T>
-        using is_fp = std::integral_constant<bool, std::is_same<T, float>::value || std::is_same<T, double>::value>;
+        using is_fp = std::integral_constant<bool, std::is_same_v<T, float> || std::is_same_v<T, double>>;
     }
 
     // One macro per shape; the FP branch evaluates a kernel expression,
@@ -266,7 +266,7 @@ namespace xsimd
         return fp_expr;                                                       \
     }                                                                         \
     template <typename T>                                                     \
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>               \
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>               \
     name(T const& v) noexcept                                                 \
     {                                                                         \
         return int_expr;                                                      \
@@ -280,7 +280,7 @@ namespace xsimd
         return fp_expr;                                                       \
     }                                                                         \
     template <typename T>                                                     \
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>               \
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>               \
     name(T const& x, T const& y) noexcept                                     \
     {                                                                         \
         return int_expr;                                                      \
@@ -304,14 +304,14 @@ namespace xsimd
     // modulus via hypot (mirror of kernel::abs). Integer overloads are
     // defined further below in this header.
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
     abs(T const& v) noexcept
     {
         return scalar::detail::abs_scalar(v);
     }
 
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
     abs(const std::complex<T>& v) noexcept
     {
         return scalar::detail::hypot_scalar(v.real(), v.imag());
@@ -320,14 +320,14 @@ namespace xsimd
     // arg: complex argument via atan2; real arguments yield 0 or -0
     // (sign of the input) or pi for negatives, mirroring std::arg.
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
     arg(const std::complex<T>& v) noexcept
     {
         return scalar::atan2(v.imag(), v.real());
     }
 
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
     arg(T const& v) noexcept
     {
         // atan2(+0, x) = 0 for x >= 0, pi for x < 0; atan2(-0, x) keeps -0/pi
@@ -343,7 +343,7 @@ namespace xsimd
     }
 
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, std::complex<T>>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, std::complex<T>>
     conj(T const& v) noexcept
     {
         return std::complex<T>(v, -T(0.));
@@ -352,14 +352,14 @@ namespace xsimd
     // norm: re^2 + im^2 (mirror of the batch kernel); real arguments
     // yield x^2, mirroring std::norm.
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
     norm(const std::complex<T>& v) noexcept
     {
         return scalar::detail::fma_scalar(v.real(), v.real(), v.imag() * v.imag());
     }
 
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
     norm(T const& v) noexcept
     {
         return v * v;
@@ -367,7 +367,7 @@ namespace xsimd
 
     // polar: rho * (cos theta, sin theta).
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, std::complex<T>>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, std::complex<T>>
     polar(T const& rho, T theta = T(0.)) noexcept
     {
         return std::complex<T>(rho * scalar::cos(theta), rho * scalar::sin(theta));
@@ -376,7 +376,7 @@ namespace xsimd
     // proj: mirror of the batch projection onto the Riemann sphere; real
     // arguments convert to complex first, mirroring std::proj.
     template <typename T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, std::complex<T>>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, std::complex<T>>
     proj(T const& v) noexcept
     {
         return (xsimd::proj)(std::complex<T>(v, T(0.)));
@@ -520,7 +520,7 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T>
     bitwise_and(T x, T y) noexcept
     {
         using I = as_unsigned_integer_t<T>;
@@ -577,7 +577,7 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T>
     bitwise_not(T x) noexcept
     {
         using I = as_unsigned_integer_t<T>;
@@ -603,7 +603,7 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T>
     bitwise_or(T x, T y) noexcept
     {
         using I = as_unsigned_integer_t<T>;
@@ -624,7 +624,7 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T>
     bitwise_xor(T x, T y) noexcept
     {
         using I = as_unsigned_integer_t<T>;
@@ -893,7 +893,7 @@ namespace xsimd
     }
 #else
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_same<T, float>::value || std::is_same<T, double>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
     exp10(const T& x) noexcept
     {
         T l2t = xsimd::bit_cast<T>(as_unsigned_integer_t<T>(sizeof(T) == 4 ? 0x40549a78u : 0x400a934f0979a371ull));
