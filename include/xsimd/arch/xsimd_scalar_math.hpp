@@ -846,7 +846,11 @@ namespace xsimd
             }
 
             template <class T>
-            XSIMD_INLINE T signnz_scalar(T v) noexcept { return v < T(0.) ? T(-1.) : T(1.); }
+            XSIMD_INLINE T signnz_scalar(T v) noexcept
+            {
+                // mirror of the batch signnz: 1 | signmask, so -0 yields -1
+                return detail::flip_sign(T(1.), detail::sign_bit_of(v));
+            }
 
             // sqrt via the compiler builtin: lowers to the hardware sqrt
             // instruction (no libm call) and is bit-identical to the batch
@@ -956,19 +960,19 @@ namespace xsimd
         XSIMD_INLINE float atan2(float self, float other) noexcept
         {
             using constants::pi;
-            const float q = detail::abs_scalar(self / other);
+            const float q = self == 0.f ? 0.f : detail::abs_scalar(self / other); // atan2(+-0, +-0): 0 / 0 would be NaN
             const float q_p = 1.f / q;
             const float z = detail::kernel_atan_scalar(q, q_p);
-            return (other > 0.f ? z : pi<float>() - z) * detail::signnz_scalar(self);
+            return (detail::signnz_scalar(other) > 0.f ? z : pi<float>() - z) * detail::signnz_scalar(self);
         }
 
         XSIMD_INLINE double atan2(double self, double other) noexcept
         {
             using constants::pi;
-            const double q = detail::abs_scalar(self / other);
+            const double q = self == 0. ? 0. : detail::abs_scalar(self / other); // atan2(+-0, +-0): 0 / 0 would be NaN
             const double q_p = 1. / q;
             const double z = detail::kernel_atan_scalar(q, q_p);
-            return (other > 0. ? z : pi<double>() - z) * detail::signnz_scalar(self);
+            return (detail::signnz_scalar(other) > 0. ? z : pi<double>() - z) * detail::signnz_scalar(self);
         }
 
         // ---------------- asinh ----------------
@@ -2396,7 +2400,9 @@ namespace xsimd
             T den_re = den.real(), den_im = den.imag();
             detail::scalar_reassociation_barrier(den_re);
             detail::scalar_reassociation_barrier(den_im);
-            return detail::cdiv(std::complex<T>(num_re, num_im), std::complex<T>(den_re, den_im));
+            std::complex<T> res = detail::cdiv(std::complex<T>(num_re, num_im), std::complex<T>(den_re, den_im));
+            // Im(log(1 + z)) = arg(1 + z) has the sign of Im(z). Restore it.
+            return std::complex<T>(res.real(), xsimd::scalar::copysign(res.imag(), val.imag()));
         }
 
         // the batch kernel divides by the base packed as a complex value,

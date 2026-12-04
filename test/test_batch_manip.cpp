@@ -15,6 +15,9 @@
 
 #include "test_utils.hpp"
 
+#include <algorithm>
+#include <random>
+
 // Compile time tests for include/xsimd/arch/common/xsimd_common_swizzle.hpp
 namespace xsimd
 {
@@ -51,6 +54,23 @@ namespace xsimd
             // 4-lane dup-hi (repeat 2..3 twice)
             static_assert(is_dup_hi<std::uint32_t, 2, 3, 2, 3>(), "4-lane dup_hi failed");
             static_assert(!is_dup_lo<std::uint32_t, 2, 3, 2, 3>(), "4-lane dup_lo on dup_hi");
+            // ────────────────────────────────────────────────────────────────────────
+            //  narrow and signed index types, as used by the sse2 / avx / avx512bw kernels
+            static_assert(is_identity<std::uint16_t, 0, 1, 2, 3, 4, 5, 6, 7>(), "uint16_t identity failed");
+            static_assert(is_dup_lo<std::uint16_t, 0, 3, 1, 2, 0, 3, 1, 2>(), "uint16_t dup_lo failed");
+            static_assert(is_dup_hi<std::uint16_t, 7, 4, 4, 5, 7, 4, 4, 5>(), "uint16_t dup_hi failed");
+            static_assert(is_identity<std::uint8_t, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15>(), "uint8_t identity failed");
+            static_assert(is_dup_hi<std::int8_t, 4, 7, 5, 5, 4, 7, 5, 5>(), "int8_t dup_hi failed");
+            static_assert(!is_dup_hi<std::int8_t, 4, 7, 5, 5, 4, 7, 5, 4>(), "int8_t dup_hi on non-dup");
+            static_assert(!is_dup_hi<std::int8_t, 4, 7, 5, 8, 4, 7, 5, 8>(), "int8_t dup_hi with out-of-range index");
+            static_assert(!is_dup_lo<std::int8_t, -1, 1, -1, 1>(), "int8_t dup_lo with negative index");
+            static_assert(is_only_from_lo<std::int64_t, 0, 1, 1, 0>(), "int64_t only_from_lo failed");
+            static_assert(is_only_from_hi<std::int64_t, 2, 3, 3, 2>(), "int64_t only_from_hi failed");
+            //  degenerate pack sizes
+            static_assert(is_identity<std::uint32_t, 0>(), "1-lane identity failed");
+            static_assert(!is_identity<std::uint32_t, 1>(), "1-lane identity on non-zero");
+            static_assert(is_dup_lo<std::uint32_t, 0, 0>(), "2-lane dup_lo failed");
+            static_assert(is_dup_hi<std::uint32_t, 1, 1>(), "2-lane dup_hi failed");
 
             static_assert(is_cross_lane<double, 0, 1, 0, 1>(), "dup-lo only → crossing");
             static_assert(is_cross_lane<double, 2, 3, 2, 3>(), "dup-hi only → crossing");
@@ -280,6 +300,40 @@ struct swizzle_test
                        b_expect);
     }
 
+    void dynamic_duplicates()
+    {
+        using idx_t = typename xsimd::as_index<value_type>::type;
+        using idx_batch_type = xsimd::batch<idx_t, arch_type>;
+        const vec_t lhs = make_lhs();
+        const auto b_lhs = batch_type::load_unaligned(lhs.data());
+        std::array<idx_t, N> idx;
+        vec_t expect;
+        auto check = [&]()
+        {
+            std::transform(idx.cbegin(), idx.cend(), expect.begin(), [&](idx_t i)
+                           { return lhs[i]; });
+            auto idx_batch = idx_batch_type::load_unaligned(idx.data());
+            CAPTURE(idx_batch);
+            CHECK_BATCH_EQ(xsimd::swizzle(b_lhs, idx_batch), batch_type::load_unaligned(expect.data()));
+        };
+
+        for (std::size_t s = 0; s < N; ++s)
+        {
+            idx.fill(static_cast<idx_t>(s));
+            check();
+        }
+
+        // The standard fixes the mt19937 output, so every platform tests the same cases.
+        // For N <= 4, 2048 draws cover all N^N index vectors.
+        std::mt19937 generator;
+        for (int r = 0; r < 2048; ++r)
+        {
+            std::generate(idx.begin(), idx.end(), [&]()
+                          { return static_cast<idx_t>(generator() % N); });
+            check();
+        }
+    }
+
     void rotate_right()
     {
         vec_t lhs = make_lhs(), expect;
@@ -324,6 +378,7 @@ TEST_CASE_TEMPLATE("[swizzle]", B, BATCH_SWIZZLE_TYPES)
     XSIMD_SWIZZLE_PATTERN_CASE(EvenThenOdd);
     XSIMD_SWIZZLE_PATTERN_CASE(OddThenEven);
     XSIMD_SWIZZLE_PATTERN_CASE(InterleavePairs);
+    SUBCASE("dynamic_duplicates") { swizzle_test<B>().dynamic_duplicates(); }
     // Rotation checks:
     SUBCASE("rotate_left") { swizzle_test<B>().rotate_left(); }
     SUBCASE("rotate_left_inv") { swizzle_test<B>().rotate_left_inv(); }

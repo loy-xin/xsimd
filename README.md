@@ -1,6 +1,6 @@
 # ![xsimd](docs/source/xsimd.svg)
 
-[![Read the Docs](https://img.shields.io/readthedocs/xsimd?logo=readthedocs)](https://xsimd.readthedocs.io/en/latest/)
+[![Documentation](http://readthedocs.org/projects/xsimd/badge/?version=latest)](https://xsimd.readthedocs.io/en/latest/?badge=latest)
 [![Jupyterlite](https://jupyterlite.rtfd.io/en/latest/_static/badge.svg)](https://xtensor-stack.github.io/xsimd/lab?path=simple.ipynb)
 [![Zulip](https://img.shields.io/badge/social_chat-zulip-blue.svg?logo=zulip)](https://xtensor.zulipchat.com/#narrow/channel/539553-Ask-anything)
 
@@ -31,7 +31,15 @@ vendors and compilers.
 
 ## Adoption
 
-Beyond Xtensor, Xsimd has been adopted by major open-source projects, such as Mozilla Firefox, Apache Arrow, Pythran, and Krita.
+Beyond Xtensor, Xsimd has been adopted by major open-source projects, such as:
+
+- **Mozilla Firefox** - web browser,
+- **Apache Arrow** - cross-language framework for tabular data management,
+- **Pandas** - Python data analysis library,
+- **KDE Krita** - digital painting and illustration application,
+- **Meta Velox** - a composable execution engine,
+- **Milvus** - vector database for AI applications,
+- **Pythran** - Python-to-C++ compiler for numerical computing.
 
 ## History
 
@@ -43,25 +51,27 @@ The mathematical functions are a lightweight implementation of the algorithms or
 
 ## Requirements
 
-`xsimd` requires a C++14 compliant compiler. The following C++ compilers are supported:
+`xsimd` builds with any C++17 compliant compiler. Official support covers the
+compilers tested in the CI:
 
 Compiler                | Version
 ------------------------|-------------------------------
-Microsoft Visual Studio | MSVC 2015 update 2 and above
-g++                     | 4.9 and above
-clang                   | 4.0 and above
+Microsoft Visual Studio | MSVC 2022 and above
+g++                     | 10 and above
+clang                   | 16 and above
 
 The following SIMD instruction set extensions are supported:
 
 Architecture | Instruction set extensions
 -------------|-----------------------------------------------------
 x86          | SSE2, SSE3, SSSE3, SSE4.1, SSE4.2, AVX, AVX2, FMA3+SSE, FMA3+AVX, FMA3+AVX2
-x86          | AVX512BW, AVX512CD, AVX512DQ, AVX512F, AVX512VL (gcc7 and higher)
+x86          | AVX512BW, AVX512CD, AVX512DQ, AVX512F, AVX512VL
 x86 AMD      | FMA4
 ARM          | NEON, NEON64, SVE128/256/512 (fixed vector size)
 WebAssembly  | WASM
 powerpc64    | VSX
 RISC-V       | RISC-V128/256/512 (fixed vector size)
+LoongArch64  | LSX, LASX
 IBM Z (s390x)| VXE (IBM z14)
 
 ## Installation

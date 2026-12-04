@@ -44,16 +44,16 @@ namespace xsimd
         template <class B>
         constexpr bool has_mask_store_v = has_mask_store<B>::value;
 
-#define XSIMD_DECLARE_MASK_MEMORY(ARCH, SIZE_PREDICATE)                                  \
-    template <class T>                                                                   \
-    struct has_mask_load<batch<T, ARCH>>                                                 \
-        : std::integral_constant<bool, std::is_arithmetic<T>::value && (SIZE_PREDICATE)> \
-    {                                                                                    \
-    };                                                                                   \
-    template <class T>                                                                   \
-    struct has_mask_store<batch<T, ARCH>>                                                \
-        : std::integral_constant<bool, std::is_arithmetic<T>::value && (SIZE_PREDICATE)> \
-    {                                                                                    \
+#define XSIMD_DECLARE_MASK_MEMORY(ARCH, SIZE_PREDICATE)                             \
+    template <class T>                                                              \
+    struct has_mask_load<batch<T, ARCH>>                                            \
+        : std::integral_constant<bool, std::is_arithmetic_v<T> && (SIZE_PREDICATE)> \
+    {                                                                               \
+    };                                                                              \
+    template <class T>                                                              \
+    struct has_mask_store<batch<T, ARCH>>                                           \
+        : std::integral_constant<bool, std::is_arithmetic_v<T> && (SIZE_PREDICATE)> \
+    {                                                                               \
     }
 
 #define XSIMD_DECLARE_MASK_MEMORY_ALIAS(ARCH, BASE)                        \
@@ -75,19 +75,19 @@ namespace xsimd
 
         // sve / rvv: width-templated, predicate-native at every lane size
         template <class T, size_t W>
-        struct has_mask_load<batch<T, sve<W>>> : std::integral_constant<bool, std::is_arithmetic<T>::value>
+        struct has_mask_load<batch<T, sve<W>>> : std::integral_constant<bool, std::is_arithmetic_v<T>>
         {
         };
         template <class T, size_t W>
-        struct has_mask_store<batch<T, sve<W>>> : std::integral_constant<bool, std::is_arithmetic<T>::value>
+        struct has_mask_store<batch<T, sve<W>>> : std::integral_constant<bool, std::is_arithmetic_v<T>>
         {
         };
         template <class T, size_t W>
-        struct has_mask_load<batch<T, rvv<W>>> : std::integral_constant<bool, std::is_arithmetic<T>::value>
+        struct has_mask_load<batch<T, rvv<W>>> : std::integral_constant<bool, std::is_arithmetic_v<T>>
         {
         };
         template <class T, size_t W>
-        struct has_mask_store<batch<T, rvv<W>>> : std::integral_constant<bool, std::is_arithmetic<T>::value>
+        struct has_mask_store<batch<T, rvv<W>>> : std::integral_constant<bool, std::is_arithmetic_v<T>>
         {
         };
 
@@ -214,7 +214,7 @@ namespace xsimd
     template <class T, class A>
     class batch : public types::simd_register<T, A>, public types::integral_only_operators<T, A>
     {
-        static_assert(!std::is_same<T, bool>::value, "use xsimd::batch_bool<T, A> instead of xsimd::batch<bool, A>");
+        static_assert(!std::is_same_v<T, bool>, "use xsimd::batch_bool<T, A> instead of xsimd::batch<bool, A>");
 
     public:
         static constexpr std::size_t size = sizeof(types::simd_register<T, A>) / sizeof(T); ///< Number of scalar elements in this batch.
@@ -256,7 +256,7 @@ namespace xsimd
         XSIMD_INLINE register_type to_native() const noexcept;
 
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch broadcast(U val) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch broadcast(U val) noexcept;
 
         // memory operators
         template <class U>
@@ -278,24 +278,24 @@ namespace xsimd
         XSIMD_INLINE void store(T* mem, batch_bool<T, A> mask, Mode = {}) const noexcept;
 
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_aligned(U const* mem) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_aligned(U const* mem) noexcept;
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_unaligned(U const* mem) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_unaligned(U const* mem) noexcept;
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, aligned_mode) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, aligned_mode) noexcept;
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, unaligned_mode) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, unaligned_mode) noexcept;
         // Masked overloads
         template <class U, bool... Values, class Mode = aligned_mode>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, batch_bool_constant<T, A, Values...> mask, Mode = {}) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, batch_bool_constant<T, A, Values...> mask, Mode = {}) noexcept;
         /** \brief Runtime-mask load; see xsimd::load(T const*, batch_bool<T,A>, Mode). */
         template <class Mode = aligned_mode>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(T const* mem, batch_bool<T, A> mask, Mode = {}) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(T const* mem, batch_bool<T, A> mask, Mode = {}) noexcept;
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, stream_mode) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, stream_mode) noexcept;
 
         template <class U, class V>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch gather(U const* src, batch<V, arch_type> const& index) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch gather(U const* src, batch<V, arch_type> const& index) noexcept;
         template <class U, class V>
         XSIMD_INLINE void scatter(U* dst, batch<V, arch_type> const& index) const noexcept;
 
@@ -415,11 +415,6 @@ namespace xsimd
         XSIMD_INLINE batch logical_or(batch const& other) const noexcept;
     };
 
-#if XSIMD_CPP_VERSION < 201703L
-    template <class T, class A>
-    constexpr std::size_t batch<T, A>::size;
-#endif
-
     /**
      * @brief batch of predicate over scalar or complex values.
      *
@@ -459,9 +454,9 @@ namespace xsimd
         XSIMD_INLINE void store_aligned(bool* mem) const noexcept;
         XSIMD_INLINE void store_unaligned(bool* mem) const noexcept;
         XSIMD_INLINE void store_stream(bool* mem) const noexcept;
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch_bool load_aligned(bool const* mem) noexcept;
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch_bool load_unaligned(bool const* mem) noexcept;
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch_bool load_stream(bool const* mem) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch_bool load_aligned(bool const* mem) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch_bool load_unaligned(bool const* mem) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch_bool load_stream(bool const* mem) noexcept;
 
         XSIMD_INLINE bool get(std::size_t i) const noexcept;
 
@@ -497,11 +492,6 @@ namespace xsimd
         static XSIMD_INLINE register_type make_register(std::index_sequence<>, V... v) noexcept;
     };
 
-#if XSIMD_CPP_VERSION < 201703L
-    template <class T, class A>
-    constexpr std::size_t batch_bool<T, A>::size;
-#endif
-
     /**
      * @brief batch of complex values.
      *
@@ -533,35 +523,39 @@ namespace xsimd
         XSIMD_INLINE explicit batch(batch_bool_type const& b) noexcept;
 
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch broadcast(U val) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch broadcast(U val) noexcept;
 
         // memory operators
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_aligned(const T* real_src, const T* imag_src = nullptr) noexcept;
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_unaligned(const T* real_src, const T* imag_src = nullptr) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_aligned(const T* real_src, const T* imag_src = nullptr) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_unaligned(const T* real_src, const T* imag_src = nullptr) noexcept;
         XSIMD_INLINE void store_aligned(T* real_dst, T* imag_dst) const noexcept;
         XSIMD_INLINE void store_unaligned(T* real_dst, T* imag_dst) const noexcept;
 
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_aligned(const value_type* src) noexcept;
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_unaligned(const value_type* src) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_aligned(const value_type* src) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_unaligned(const value_type* src) noexcept;
         XSIMD_INLINE void store_aligned(value_type* dst) const noexcept;
         XSIMD_INLINE void store_unaligned(value_type* dst) const noexcept;
 
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, aligned_mode) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, aligned_mode) noexcept;
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, unaligned_mode) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, unaligned_mode) noexcept;
         // Compile-time mask overloads
         template <class U, bool... Values, class Mode = aligned_mode>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, batch_bool_constant<value_type, A, Values...> mask, Mode = {}) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, batch_bool_constant<T, A, Values...> mask, Mode = {}) noexcept;
+        template <class Mode = aligned_mode>
+        [[nodiscard]] static XSIMD_INLINE batch load(value_type const* mem, batch_bool<T, A> mask, Mode = {}) noexcept;
         template <class U>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load(U const* mem, stream_mode) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load(U const* mem, stream_mode) noexcept;
         template <class U>
         XSIMD_INLINE void store(U* mem, aligned_mode) const noexcept;
         template <class U>
         XSIMD_INLINE void store(U* mem, unaligned_mode) const noexcept;
         // Compile-time mask overloads
         template <class U, bool... Values, class Mode = aligned_mode>
-        XSIMD_INLINE void store(U* mem, batch_bool_constant<value_type, A, Values...> mask, Mode = {}) const noexcept;
+        XSIMD_INLINE void store(U* mem, batch_bool_constant<T, A, Values...> mask, Mode = {}) const noexcept;
+        template <class Mode = aligned_mode>
+        XSIMD_INLINE void store(value_type* mem, batch_bool<T, A> mask, Mode = {}) const noexcept;
         template <class U>
         XSIMD_INLINE void store(U* mem, stream_mode) const noexcept;
 
@@ -580,9 +574,9 @@ namespace xsimd
         XSIMD_INLINE batch(xtl::xcomplex<T, T, i3ec> val0, xtl::xcomplex<T, T, i3ec> val1, Ts... vals) noexcept;
 
         template <bool i3ec>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_aligned(const xtl::xcomplex<T, T, i3ec>* src) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_aligned(const xtl::xcomplex<T, T, i3ec>* src) noexcept;
         template <bool i3ec>
-        XSIMD_NO_DISCARD static XSIMD_INLINE batch load_unaligned(const xtl::xcomplex<T, T, i3ec>* src) noexcept;
+        [[nodiscard]] static XSIMD_INLINE batch load_unaligned(const xtl::xcomplex<T, T, i3ec>* src) noexcept;
         template <bool i3ec>
         XSIMD_INLINE void store_aligned(xtl::xcomplex<T, T, i3ec>* dst) const noexcept;
         template <bool i3ec>
@@ -643,16 +637,11 @@ namespace xsimd
         real_batch m_imag;
     };
 
-#if XSIMD_CPP_VERSION < 201703L
-    template <class T, class A>
-    constexpr std::size_t batch<std::complex<T>, A>::size;
-#endif
-
 #ifdef XSIMD_ENABLE_XTL_COMPLEX
     template <typename T, bool i3ec, typename A>
     struct batch<xtl::xcomplex<T, T, i3ec>, A>
     {
-        static_assert(std::is_same<T, void>::value,
+        static_assert(std::is_same_v<T, void>,
                       "Please use batch<std::complex<T>, A> initialized from xtl::xcomplex instead");
     };
 #endif
@@ -723,7 +712,7 @@ namespace xsimd
      */
     template <class T, class A>
     template <class U>
-    XSIMD_NO_DISCARD XSIMD_INLINE batch<T, A> batch<T, A>::broadcast(U val) noexcept
+    [[nodiscard]] XSIMD_INLINE batch<T, A> batch<T, A>::broadcast(U val) noexcept
     {
         detail::static_check_supported_config<T, A>();
         return batch(static_cast<T>(val));
@@ -848,13 +837,13 @@ namespace xsimd
                                                Mode mode) noexcept
     {
         detail::static_check_supported_config<T, A>();
-        static_assert(std::is_same<Mode, aligned_mode>::value || std::is_same<Mode, unaligned_mode>::value,
+        static_assert(std::is_same_v<Mode, aligned_mode> || std::is_same_v<Mode, unaligned_mode>,
                       "supported load mode");
-        XSIMD_IF_CONSTEXPR(mask.all())
+        if constexpr (mask.all())
         {
             return load(mem, mode);
         }
-        else XSIMD_IF_CONSTEXPR(mask.none())
+        else if constexpr (mask.none())
         {
             return broadcast<T>(0);
         }
@@ -879,13 +868,13 @@ namespace xsimd
                                          Mode mode) const noexcept
     {
         detail::static_check_supported_config<T, A>();
-        static_assert(std::is_same<Mode, aligned_mode>::value || std::is_same<Mode, unaligned_mode>::value,
+        static_assert(std::is_same_v<Mode, aligned_mode> || std::is_same_v<Mode, unaligned_mode>,
                       "supported store mode");
-        XSIMD_IF_CONSTEXPR(mask.none())
+        if constexpr (mask.none())
         {
             return;
         }
-        else XSIMD_IF_CONSTEXPR(mask.all())
+        else if constexpr (mask.all())
         {
             store(mem, mode);
         }
@@ -918,6 +907,9 @@ namespace xsimd
     /**
      * Create a new batch gathering elements starting at address \c src and
      * offset by each element in \c index.
+     * When gathering 64-bit integers of type \c T using 32-bit integer indices,
+     * only the first \c size offsets are used, in lane order. Constructing
+     * \c index with \c load_unaligned requires a full batch of readable indices.
      * If \c T is not of the same size as \c U, a \c static_cast is performed
      * at element gather time.
      */
@@ -926,7 +918,10 @@ namespace xsimd
     XSIMD_INLINE batch<T, A> batch<T, A>::gather(U const* src, batch<V, A> const& index) noexcept
     {
         detail::static_check_supported_config<T, A>();
-        static_assert(std::is_convertible<T, U>::value, "Can't convert from src to this batch's type!");
+        static_assert(std::is_convertible_v<T, U>, "Can't convert from src to this batch's type!");
+        static_assert(batch<V, A>::size == size
+                          || (std::is_same_v<T, U> && std::is_integral_v<T> && sizeof(T) == 8 && std::is_integral_v<V> && sizeof(V) == 4),
+                      "gather requires one offset per result lane or 32-bit integer offsets for 64-bit integer elements");
         return kernel::gather(batch {}, src, index, A {});
     }
 
@@ -941,7 +936,7 @@ namespace xsimd
     XSIMD_INLINE void batch<T, A>::scatter(U* dst, batch<V, A> const& index) const noexcept
     {
         detail::static_check_supported_config<T, A>();
-        static_assert(std::is_convertible<T, U>::value, "Can't convert from this batch's type to dst!");
+        static_assert(std::is_convertible_v<T, U>, "Can't convert from this batch's type to dst!");
         kernel::scatter<A>(*this, dst, index, A {});
     }
 
@@ -1450,7 +1445,7 @@ namespace xsimd
 
     template <class T, class A>
     template <class U>
-    XSIMD_NO_DISCARD XSIMD_INLINE batch<std::complex<T>, A> batch<std::complex<T>, A>::broadcast(U val) noexcept
+    [[nodiscard]] XSIMD_INLINE batch<std::complex<T>, A> batch<std::complex<T>, A>::broadcast(U val) noexcept
     {
         return batch(static_cast<std::complex<T>>(val));
     }
@@ -1501,9 +1496,33 @@ namespace xsimd
     // Compile-time mask overloads for complex store
     template <class T, class A>
     template <class U, bool... Values, class Mode>
-    XSIMD_INLINE void batch<std::complex<T>, A>::store(U* mem, batch_bool_constant<value_type, A, Values...> mask, Mode mode) const noexcept
+    XSIMD_INLINE void batch<std::complex<T>, A>::store(U* mem, batch_bool_constant<T, A, Values...> mask, Mode mode) const noexcept
     {
-        kernel::store_masked<A>(mem, *this, mask, mode, A {});
+        detail::static_check_supported_config<T, A>();
+        static_assert(std::is_same_v<Mode, aligned_mode> || std::is_same_v<Mode, unaligned_mode>,
+                      "supported store mode");
+        if constexpr (mask.all())
+        {
+            store(mem, mode);
+        }
+        else if constexpr (mask.none())
+        {
+            return;
+        }
+        else
+        {
+            kernel::store_complex_masked<A>(mem, *this, mask, mode, A {});
+        }
+    }
+
+    template <class T, class A>
+    template <class Mode>
+    XSIMD_INLINE void batch<std::complex<T>, A>::store(value_type* mem, batch_bool<T, A> mask, Mode mode) const noexcept
+    {
+        detail::static_check_supported_config<T, A>();
+        static_assert(std::is_same_v<Mode, aligned_mode> || std::is_same_v<Mode, unaligned_mode>,
+                      "supported store mode");
+        kernel::store_complex_masked<A>(mem, *this, mask, mode, A {});
     }
 
     template <class T, class A>
@@ -1538,10 +1557,34 @@ namespace xsimd
     template <class T, class A>
     template <class U, bool... Values, class Mode>
     XSIMD_INLINE batch<std::complex<T>, A> batch<std::complex<T>, A>::load(U const* mem,
-                                                                           batch_bool_constant<value_type, A, Values...> mask,
+                                                                           batch_bool_constant<T, A, Values...> mask,
                                                                            Mode mode) noexcept
     {
-        return kernel::load_masked<A>(mem, mask, kernel::convert<value_type> {}, mode, A {});
+        detail::static_check_supported_config<T, A>();
+        static_assert(std::is_same_v<Mode, aligned_mode> || std::is_same_v<Mode, unaligned_mode>,
+                      "supported load mode");
+        if constexpr (mask.all())
+        {
+            return load(mem, mode);
+        }
+        else if constexpr (mask.none())
+        {
+            return broadcast<T>(0);
+        }
+        else
+        {
+            return kernel::load_complex_masked<A>(mem, mask, mode, A {});
+        }
+    }
+
+    template <class T, class A>
+    template <class Mode>
+    XSIMD_INLINE batch<std::complex<T>, A> batch<std::complex<T>, A>::load(value_type const* mem, batch_bool<T, A> mask, Mode mode) noexcept
+    {
+        detail::static_check_supported_config<T, A>();
+        static_assert(std::is_same_v<Mode, aligned_mode> || std::is_same_v<Mode, unaligned_mode>,
+                      "supported load mode");
+        return kernel::load_complex_masked<A>(mem, mask, mode, A {});
     }
 
     template <class T, class A>
@@ -1793,7 +1836,7 @@ namespace xsimd
             using type = void;
         };
 
-        template <typename T, class Arch, bool BatchExists = xsimd::has_simd_register<T, Arch>::value>
+        template <typename T, class Arch, bool BatchExists = xsimd::has_simd_register_v<T, Arch>>
         struct batch_trait;
 
         template <typename T, class Arch>

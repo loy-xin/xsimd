@@ -60,7 +60,7 @@ namespace xsimd
 
                 // enable for signed integers or floating points
                 template <class T>
-                using enable_signed_int_or_floating_point_t = std::enable_if_t<std::is_signed<T>::value, int>;
+                using enable_signed_int_or_floating_point_t = std::enable_if_t<std::is_signed_v<T>, int>;
 
                 // `sizeless` is the matching sizeless SVE type. xsimd stores SVE
                 // vectors as fixed-size attributed types (arm_sve_vector_bits),
@@ -96,7 +96,7 @@ namespace xsimd
         // partial ordering (else ambiguous with requires_arch<A>).
         template <class A, class T, bool... Values, class Mode,
                   detail::enable_arithmetic_t<T> = 0,
-                  std::enable_if_t<!(std::is_integral<T>::value && (sizeof(T) == 4 || sizeof(T) == 8)), int> = 0>
+                  std::enable_if_t<!(std::is_integral_v<T> && (sizeof(T) == 4 || sizeof(T) == 8)), int> = 0>
         XSIMD_INLINE batch<T, A> load_masked(T const* mem, batch_bool_constant<T, A, Values...> mask, convert<T>, Mode m, requires_arch<sve>) noexcept
         {
             return load_masked<A>(mem, mask.as_batch_bool(), convert<T> {}, m, sve {});
@@ -106,6 +106,14 @@ namespace xsimd
         template <class A, class T, class Mode, detail::enable_arithmetic_t<T> = 0>
         XSIMD_INLINE batch<T, A> load_masked(T const* mem, batch_bool<T, A> mask, convert<T>, Mode, requires_arch<sve>) noexcept
         {
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 16 && __GNUC_MINOR__ < 2
+            // GCC 16.0/16.1 bug (fixed in 16.2): with a compile time mask, masked-off
+            // lanes can come back as garbage instead of zero. The empty asm hides
+            // the mask from the optimizer, so GCC emits a real masked load.
+            //   Bug: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=125148
+            //   Fix: https://gcc.gnu.org/g:a6ee91793b9f4d28ccd3fcc6f607f646d305a39e
+            __asm__("" : "+Upa"(mask.data));
+#endif
             return svld1(mask, reinterpret_cast<map_to_sized_type_t<T> const*>(mem));
         }
 
@@ -147,7 +155,7 @@ namespace xsimd
         // 32/64-bit integers to defer to the common dispatchers.
         template <class A, class T, bool... Values, class Mode,
                   detail::enable_arithmetic_t<T> = 0,
-                  std::enable_if_t<!(std::is_integral<T>::value && (sizeof(T) == 4 || sizeof(T) == 8)), int> = 0>
+                  std::enable_if_t<!(std::is_integral_v<T> && (sizeof(T) == 4 || sizeof(T) == 8)), int> = 0>
         XSIMD_INLINE void store_masked(T* mem, batch<T, A> const& src, batch_bool_constant<T, A, Values...> mask, Mode m, requires_arch<sve>) noexcept
         {
             store_masked<A>(mem, src, mask.as_batch_bool(), m, sve {});
@@ -196,10 +204,15 @@ namespace xsimd
         }
 
         // gather
-        template <class A, class T, class U, detail_sve::enable_sg_t<T, U> = 0>
+        template <class A, class T, class U,
+                  std::enable_if_t<(sizeof(T) == 4 || sizeof(T) == 8), int> = 0>
         XSIMD_INLINE batch<T, A> gather(batch<T, A> const&, T const* src, batch<U, A> const& index, kernel::requires_arch<sve>) noexcept
         {
-            return svld1_gather_index(detail_sve::ptrue<T>(), src, index.data);
+            const auto* base = reinterpret_cast<map_to_sized_type_t<T> const*>(src);
+            if constexpr (sizeof(T) == sizeof(U))
+                return svld1_gather_index(detail_sve::ptrue<T>(), base, index.data);
+            else
+                return svld1_gather_index(detail_sve::ptrue<T>(), base, svunpklo(index.data));
         }
 
         /********************
@@ -313,7 +326,7 @@ namespace xsimd
         }
 
         // mul_hi
-        template <class A, class T, typename std::enable_if<std::is_integral<T>::value, int>::type = 0>
+        template <class A, class T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
         XSIMD_INLINE batch<T, A> mul_hi(batch<T, A> const& lhs, batch<T, A> const& rhs, requires_arch<sve>) noexcept
         {
             return svmulh_x(detail_sve::ptrue<T>(), lhs, rhs);
@@ -905,47 +918,48 @@ namespace xsimd
          ******************************/
 
         // fast_cast
-        namespace detail_sve
+        // The dispatcher looks these up from kernel::detail, so they have to live there:
+        // in detail_sve neither ADL nor unqualified lookup reaches them and every
+        // conversion falls back to the scalar loop.  Each overload is keyed on
+        // requires_arch<sve>, which carries XSIMD_SVE_BITS, so no ODR issue arises.
+        namespace detail
         {
-            inline namespace XSIMD_SVE_NAMESPACE
+            template <class A, class T, enable_sized_integral_t<T, 4> = 0>
+            XSIMD_INLINE batch<float, A> fast_cast(batch<T, A> const& arg, batch<float, A> const&, requires_arch<sve>) noexcept
             {
-                template <class A, class T, detail::enable_sized_integral_t<T, 4> = 0>
-                XSIMD_INLINE batch<float, A> fast_cast(batch<T, A> const& arg, batch<float, A> const&, requires_arch<sve>) noexcept
-                {
-                    return svcvt_f32_x(detail_sve::ptrue<T>(), arg);
-                }
+                return svcvt_f32_x(detail_sve::ptrue<T>(), arg);
+            }
 
-                template <class A, class T, detail::enable_sized_integral_t<T, 8> = 0>
-                XSIMD_INLINE batch<double, A> fast_cast(batch<T, A> const& arg, batch<double, A> const&, requires_arch<sve>) noexcept
-                {
-                    return svcvt_f64_x(detail_sve::ptrue<T>(), arg);
-                }
+            template <class A, class T, enable_sized_integral_t<T, 8> = 0>
+            XSIMD_INLINE batch<double, A> fast_cast(batch<T, A> const& arg, batch<double, A> const&, requires_arch<sve>) noexcept
+            {
+                return svcvt_f64_x(detail_sve::ptrue<T>(), arg);
+            }
 
-                template <class A>
-                XSIMD_INLINE batch<int32_t, A> fast_cast(batch<float, A> const& arg, batch<int32_t, A> const&, requires_arch<sve>) noexcept
-                {
-                    return svcvt_s32_x(detail_sve::ptrue<float>(), arg);
-                }
+            template <class A>
+            XSIMD_INLINE batch<int32_t, A> fast_cast(batch<float, A> const& arg, batch<int32_t, A> const&, requires_arch<sve>) noexcept
+            {
+                return svcvt_s32_x(detail_sve::ptrue<float>(), arg);
+            }
 
-                template <class A>
-                XSIMD_INLINE batch<uint32_t, A> fast_cast(batch<float, A> const& arg, batch<uint32_t, A> const&, requires_arch<sve>) noexcept
-                {
-                    return svcvt_u32_x(detail_sve::ptrue<float>(), arg);
-                }
+            template <class A>
+            XSIMD_INLINE batch<uint32_t, A> fast_cast(batch<float, A> const& arg, batch<uint32_t, A> const&, requires_arch<sve>) noexcept
+            {
+                return svcvt_u32_x(detail_sve::ptrue<float>(), arg);
+            }
 
-                template <class A>
-                XSIMD_INLINE batch<int64_t, A> fast_cast(batch<double, A> const& arg, batch<int64_t, A> const&, requires_arch<sve>) noexcept
-                {
-                    return svcvt_s64_x(detail_sve::ptrue<double>(), arg);
-                }
+            template <class A>
+            XSIMD_INLINE batch<int64_t, A> fast_cast(batch<double, A> const& arg, batch<int64_t, A> const&, requires_arch<sve>) noexcept
+            {
+                return svcvt_s64_x(detail_sve::ptrue<double>(), arg);
+            }
 
-                template <class A>
-                XSIMD_INLINE batch<uint64_t, A> fast_cast(batch<double, A> const& arg, batch<uint64_t, A> const&, requires_arch<sve>) noexcept
-                {
-                    return svcvt_u64_x(detail_sve::ptrue<double>(), arg);
-                }
-            } // namespace XSIMD_SVE_NAMESPACE
-        } // namespace detail_sve
+            template <class A>
+            XSIMD_INLINE batch<uint64_t, A> fast_cast(batch<double, A> const& arg, batch<uint64_t, A> const&, requires_arch<sve>) noexcept
+            {
+                return svcvt_u64_x(detail_sve::ptrue<double>(), arg);
+            }
+        } // namespace detail
 
         /*********
          * Miscs *
@@ -1204,6 +1218,14 @@ namespace xsimd
         XSIMD_INLINE batch<T, A> ldexp(const batch<T, A>& x, const batch<as_integer_t<T>, A>& exp, requires_arch<sve>) noexcept
         {
             return svscale_x(detail_sve::ptrue<T>(), x, exp);
+        }
+
+        // popcount
+        template <class A, class T, detail::enable_integral_t<T> = 0>
+        XSIMD_INLINE batch<T, A> popcount(const batch<T, A>& self, requires_arch<sve>) noexcept
+        {
+            using U = as_unsigned_integer_t<T>;
+            return bitwise_cast<T>(batch<U, A>(svcnt_x(detail_sve::ptrue<T>(), self)));
         }
 
     } // namespace kernel

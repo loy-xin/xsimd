@@ -24,6 +24,8 @@ INPUT             = ../include/xsimd/types/xsimd_api.hpp \
                     ../include/xsimd/types/xsimd_neon64_register.hpp \
                     ../include/xsimd/types/xsimd_neon_register.hpp \
                     ../include/xsimd/types/xsimd_rvv_register.hpp \
+                    ../include/xsimd/types/xsimd_lasx_register.hpp \
+                    ../include/xsimd/types/xsimd_lsx_register.hpp \
                     ../include/xsimd/types/xsimd_sse2_register.hpp \
                     ../include/xsimd/types/xsimd_sse3_register.hpp \
                     ../include/xsimd/types/xsimd_sse4_1_register.hpp \
@@ -46,6 +48,5 @@ WARN_AS_ERROR = NO
 ENABLE_PREPROCESSING = YES
 MACRO_EXPANSION      = YES
 EXPAND_ONLY_PREDEF   = YES
-PREDEFINED           = XSIMD_NO_DISCARD= \
-                       XSIMD_INLINE=inline \
+PREDEFINED           = XSIMD_INLINE=inline \
                        DOXYGEN_SHOULD_SKIP_THIS=

@@ -29,13 +29,13 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU"
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=native -mtune=native")
     endif()
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES Clang) # We are using clang-cl
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fopenmp")
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fopenmp-simd")
     endif()
 endif()
 
 add_executable(mandelbrot mandelbrot.cpp)
 target_link_libraries(mandelbrot PRIVATE xsimd)
-set_property(TARGET mandelbrot PROPERTY CXX_STANDARD 14)
+set_property(TARGET mandelbrot PROPERTY CXX_STANDARD 17)
 if(ENABLE_XTL_COMPLEX)
     target_link_libraries(mandelbrot PRIVATE xtl)
 endif()

@@ -13,6 +13,7 @@
 #define XSIMD_SCALAR_HPP
 
 #include "../config/xsimd_macros.hpp"
+#include "./common/xsimd_common_bit.hpp"
 #include "./xsimd_scalar_math.hpp"
 
 #include <cassert>
@@ -419,22 +420,22 @@ namespace xsimd
     }
 
     template <typename T>
-    XSIMD_INLINE constexpr std::enable_if_t<std::is_integral<T>::value && std::is_signed<T>::value, T>
+    XSIMD_INLINE constexpr std::enable_if_t<std::is_integral_v<T> && std::is_signed_v<T>, T>
     abs(T v) noexcept
     {
         return v < 0 ? -v : v;
     }
 
     template <typename T>
-    XSIMD_INLINE constexpr std::enable_if_t<std::is_integral<T>::value && std::is_unsigned<T>::value, T>
+    XSIMD_INLINE constexpr std::enable_if_t<std::is_integral_v<T> && std::is_unsigned_v<T>, T>
     abs(T v) noexcept
     {
         return v;
     }
 
-// Windows needs the same classification helpers; the generic templates
-// above (bit-level, libm-free) already cover both floating-point and,
-// via promotion, integral arguments, so no platform split is needed.
+    // Windows needs the same classification helpers; the generic templates
+    // above (bit-level, libm-free) already cover both floating-point and,
+    // via promotion, integral arguments, so no platform split is needed.
 
     template <class T, class Tp>
     XSIMD_INLINE std::common_type_t<T, Tp> add(T const& x, Tp const& y) noexcept
@@ -446,9 +447,9 @@ namespace xsimd
     XSIMD_INLINE std::common_type_t<T, Tp> avg(T const& x, Tp const& y) noexcept
     {
         using common_type = std::common_type_t<T, Tp>;
-        if (std::is_floating_point<common_type>::value)
+        if (std::is_floating_point_v<common_type>)
             return (x + y) / 2;
-        else if (std::is_unsigned<common_type>::value)
+        else if (std::is_unsigned_v<common_type>)
         {
             return (x & y) + ((x ^ y) >> 1);
         }
@@ -467,7 +468,7 @@ namespace xsimd
     XSIMD_INLINE std::common_type_t<T, Tp> avgr(T const& x, Tp const& y) noexcept
     {
         using common_type = std::common_type_t<T, Tp>;
-        if (std::is_floating_point<common_type>::value)
+        if (std::is_floating_point_v<common_type>)
             return avg(x, y);
         else
         {
@@ -503,7 +504,7 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     bitwise_and(T x, T y) noexcept
     {
         return x & y;
@@ -533,14 +534,14 @@ namespace xsimd
     }
 
     template <class T0, class T1>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T0>::value && std::is_integral<T1>::value, T0>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T0> && std::is_integral_v<T1>, T0>
     bitwise_lshift(T0 x, T1 shift) noexcept
     {
         return x << shift;
     }
 
     template <size_t shift, class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     bitwise_lshift(T x) noexcept
     {
         constexpr auto bits = std::numeric_limits<T>::digits + std::numeric_limits<T>::is_signed;
@@ -549,13 +550,13 @@ namespace xsimd
     }
 
     template <class T0, class T1>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T0>::value && std::is_integral<T1>::value, T0>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T0> && std::is_integral_v<T1>, T0>
     bitwise_rshift(T0 x, T1 shift) noexcept
     {
         return x >> shift;
     }
     template <size_t shift, class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     bitwise_rshift(T x) noexcept
     {
         constexpr auto bits = std::numeric_limits<T>::digits + std::numeric_limits<T>::is_signed;
@@ -564,7 +565,7 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     bitwise_not(T x) noexcept
     {
         return ~x;
@@ -589,13 +590,13 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_scalar<T>::value, T> bitwise_andnot(T x, T y) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_scalar_v<T>, T> bitwise_andnot(T x, T y) noexcept
     {
         return bitwise_and(x, bitwise_not(y));
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     bitwise_or(T x, T y) noexcept
     {
         return x | y;
@@ -616,7 +617,7 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     bitwise_xor(T x, T y) noexcept
     {
         return x ^ y;
@@ -666,42 +667,74 @@ namespace xsimd
         return +x;
     }
 
+    // returns T rather than int, so that the scalar and the batch overload agree
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T> reciprocal(T const& x) noexcept
+    XSIMD_INLINE T popcount(T x) noexcept
+    {
+        static_assert(std::is_unsigned_v<T> && !std::is_same_v<T, bool>, "popcount requires an unsigned integral type");
+        return T(detail::popcount(x));
+    }
+
+    template <class T>
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T> reciprocal(T const& x) noexcept
     {
         return T(1.) / x;
     }
 
+    // Rotations go through the unsigned type: an arithmetic right shift of a
+    // negative value would fill the vacated bits with the sign instead of the
+    // bits shifted out on the left. The shift is reduced modulo the number of
+    // bits in T, so rotl(x, 0) and rotl(x, sizeof(T) * 8) both return x.
     template <class T0, class T1>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T0>::value && std::is_integral<T1>::value, T0>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T0> && std::is_integral_v<T1>, T0>
     rotl(T0 x, T1 shift) noexcept
     {
-        constexpr auto bits = std::numeric_limits<T0>::digits + std::numeric_limits<T0>::is_signed;
-        return (x << shift) | (x >> (bits - shift));
+        if constexpr (std::is_same_v<std::remove_cv_t<T0>, bool>)
+        {
+            return x;
+        }
+        else
+        {
+            using U = std::make_unsigned_t<T0>;
+            constexpr unsigned bits = sizeof(T0) * 8;
+            auto const u = static_cast<U>(x);
+            auto const s = static_cast<unsigned>(shift) & (bits - 1);
+            return static_cast<T0>(static_cast<U>(u << s) | static_cast<U>(u >> ((bits - s) & (bits - 1))));
+        }
     }
     template <size_t count, class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     rotl(T x) noexcept
     {
         constexpr auto bits = std::numeric_limits<T>::digits + std::numeric_limits<T>::is_signed;
         static_assert(count < bits, "Count must be less than the number of bits in T");
-        return (x << count) | (x >> (bits - count));
+        return rotl(x, count);
     }
 
     template <class T0, class T1>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T0>::value && std::is_integral<T1>::value, T0>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T0> && std::is_integral_v<T1>, T0>
     rotr(T0 x, T1 shift) noexcept
     {
-        constexpr auto bits = std::numeric_limits<T0>::digits + std::numeric_limits<T0>::is_signed;
-        return (x >> shift) | (x << (bits - shift));
+        if constexpr (std::is_same_v<std::remove_cv_t<T0>, bool>)
+        {
+            return x;
+        }
+        else
+        {
+            using U = std::make_unsigned_t<T0>;
+            constexpr unsigned bits = sizeof(T0) * 8;
+            auto const u = static_cast<U>(x);
+            auto const s = static_cast<unsigned>(shift) & (bits - 1);
+            return static_cast<T0>(static_cast<U>(u >> s) | static_cast<U>(u << ((bits - s) & (bits - 1))));
+        }
     }
     template <size_t count, class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T>
     rotr(T x) noexcept
     {
         constexpr auto bits = std::numeric_limits<T>::digits + std::numeric_limits<T>::is_signed;
         static_assert(count < bits, "Count must be less than the number of bits in T");
-        return (x >> count) | (x << (bits - count));
+        return rotr(x, count);
     }
 
     template <class T>
@@ -745,14 +778,14 @@ namespace xsimd
     using xtl::tanh;
 #endif
 
-    template <typename T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <typename T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE T clip(const T& val, const T& low, const T& hi) noexcept
     {
         assert(low <= hi && "ordered clipping bounds");
         return low > val ? low : (hi < val ? hi : val);
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool is_flint(const T& x) noexcept
     {
 #ifdef __FAST_MATH__
@@ -762,13 +795,13 @@ namespace xsimd
 #endif
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool is_even(const T& x) noexcept
     {
         return is_flint(x * T(0.5));
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool is_odd(const T& x) noexcept
     {
         return is_even(x - 1.);
@@ -780,7 +813,7 @@ namespace xsimd
         return static_cast<I>(scalar::detail::nearbyint_scalar(var));
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool eq(const T& x0, const T& x1) noexcept
     {
         return x0 == x1;
@@ -792,31 +825,31 @@ namespace xsimd
         return x0 == x1;
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool ge(const T& x0, const T& x1) noexcept
     {
         return x0 >= x1;
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool gt(const T& x0, const T& x1) noexcept
     {
         return x0 > x1;
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool le(const T& x0, const T& x1) noexcept
     {
         return x0 <= x1;
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool lt(const T& x0, const T& x1) noexcept
     {
         return x0 < x1;
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE bool neq(const T& x0, const T& x1) noexcept
     {
         return x0 != x1;
@@ -851,7 +884,7 @@ namespace xsimd
     }
 #endif
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE auto rsqrt(const T& x) noexcept
     {
         return static_cast<T>(1) / scalar::detail::sqrt_scalar(x);
@@ -905,7 +938,7 @@ namespace xsimd
         return scalar::log10(val);
     }
 
-    template <typename T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <typename T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE T sadd(const T& lhs, const T& rhs) noexcept
     {
         if (std::numeric_limits<T>::is_signed)
@@ -936,12 +969,26 @@ namespace xsimd
         }
     }
 
-    template <typename T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <typename T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE T ssub(const T& lhs, const T& rhs) noexcept
     {
         if (std::numeric_limits<T>::is_signed)
         {
-            return sadd(lhs, (T)-rhs);
+            // Compute the saturating difference directly. Using sadd(lhs, -rhs)
+            // is wrong when rhs == numeric_limits<T>::min(), because -rhs is not
+            // representable.
+            if ((rhs < 0) && (lhs > std::numeric_limits<T>::max() + rhs))
+            {
+                return std::numeric_limits<T>::max();
+            }
+            else if ((rhs > 0) && (lhs < std::numeric_limits<T>::lowest() + rhs))
+            {
+                return std::numeric_limits<T>::lowest();
+            }
+            else
+            {
+                return lhs - rhs;
+            }
         }
         else
         {
@@ -959,10 +1006,10 @@ namespace xsimd
     namespace detail
     {
         template <class T0, class T1>
-        XSIMD_INLINE std::enable_if_t<std::is_integral<T1>::value, T0>
+        XSIMD_INLINE std::enable_if_t<std::is_integral_v<T1>, T0>
         ipow(const T0& x, const T1& n) noexcept
         {
-            static_assert(std::is_integral<T1>::value, "second argument must be an integer");
+            static_assert(std::is_integral_v<T1>, "second argument must be an integer");
             T0 a = x;
             T1 b = n;
             bool const recip = b < 0;
@@ -985,13 +1032,13 @@ namespace xsimd
     }
 
     template <class T0, class T1>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T1>::value, T0>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T1>, T0>
     pow(const T0& x, const T1& n) noexcept
     {
         return detail::ipow(x, n);
     }
 
-    template <class T0, class T1, class = std::enable_if_t<std::is_scalar<T0>::value && std::is_floating_point<T1>::value>>
+    template <class T0, class T1, class = std::enable_if_t<std::is_scalar_v<T0> && std::is_floating_point_v<T1>>>
     XSIMD_INLINE auto
     pow(const T0& t0, const T1& t1) noexcept
     {
@@ -999,7 +1046,7 @@ namespace xsimd
     }
 
     template <class T0, class T1>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T1>::value, std::complex<T0>>
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T1>, std::complex<T0>>
     pow(const std::complex<T0>& t0, const T1& t1) noexcept
     {
         return detail::ipow(t0, t1);
@@ -1008,7 +1055,7 @@ namespace xsimd
     // Complex pow routes to the scalar complex kernel; mixed real/complex
     // argument combinations convert first.
     template <class T0, class T1>
-    XSIMD_INLINE std::enable_if_t<!std::is_integral<T1>::value, std::complex<T0>>
+    XSIMD_INLINE std::enable_if_t<!std::is_integral_v<T1>, std::complex<T0>>
     pow(const std::complex<T0>& t0, const T1& t1) noexcept
     {
         return scalar::pow(t0, std::complex<T1>(t1, T1(0.)));
@@ -1021,7 +1068,7 @@ namespace xsimd
         return scalar::pow(t0, t1);
     }
 
-    template <class T0, class T1, class = std::enable_if_t<std::is_scalar<T0>::value>>
+    template <class T0, class T1, class = std::enable_if_t<std::is_scalar_v<T0>>>
     XSIMD_INLINE auto
     pow(const T0& t0, const std::complex<T1>& t1) noexcept
     {
@@ -1030,7 +1077,7 @@ namespace xsimd
 
     // sign bit: comparison for integral / long double, bit pattern for
     // float/double (no libm, and distinguishes -0.0 like std::signbit)
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value && !std::is_same<T, float>::value && !std::is_same<T, double>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T> && !std::is_same_v<T, float> && !std::is_same_v<T, double>>>
     XSIMD_INLINE T bitofsign(T const& x) noexcept
     {
         return T(x < T(0));
@@ -1052,7 +1099,7 @@ namespace xsimd
         return double((b >> 63) & 1);
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE auto signbit(T const& v) noexcept
     {
         return bitofsign(v);
@@ -1063,7 +1110,7 @@ namespace xsimd
         return v;
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE T sign(const T& v) noexcept
     {
         return v < T(0) ? T(-1.) : v == T(0) ? T(0.)
@@ -1106,7 +1153,7 @@ namespace xsimd
         return 1;
     }
 
-    template <class T, class = std::enable_if_t<std::is_scalar<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE T signnz(const T& v) noexcept
     {
         return v < T(0) ? T(-1.) : T(1.);
@@ -1146,7 +1193,7 @@ namespace xsimd
     }
 #endif
 
-    template <class T0, class T1, class = std::enable_if_t<std::is_scalar<T0>::value && std::is_scalar<T1>::value>>
+    template <class T0, class T1, class = std::enable_if_t<std::is_scalar_v<T0> && std::is_scalar_v<T1>>>
     XSIMD_INLINE auto min(T0 const& self, T1 const& other) noexcept
     {
         return self > other ? other : self;
@@ -1160,7 +1207,7 @@ namespace xsimd
         return (self.real() < other.real()) ? (self) : (self.real() == other.real() ? (self.imag() < other.imag() ? self : other) : other);
     }
 
-    template <class T0, class T1, class = std::enable_if_t<std::is_scalar<T0>::value && std::is_scalar<T1>::value>>
+    template <class T0, class T1, class = std::enable_if_t<std::is_scalar_v<T0> && std::is_scalar_v<T1>>>
     XSIMD_INLINE auto max(T0 const& self, T1 const& other) noexcept
     {
         return self < other ? other : self;
@@ -1175,25 +1222,25 @@ namespace xsimd
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T> fma(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T> fma(const T& a, const T& b, const T& c) noexcept
     {
         return a * b + c;
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T> fma(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T> fma(const T& a, const T& b, const T& c) noexcept
     {
         return scalar::detail::fma_scalar(a, b, c);
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T> fms(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T> fms(const T& a, const T& b, const T& c) noexcept
     {
         return a * b - c;
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T> fms(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T> fms(const T& a, const T& b, const T& c) noexcept
     {
         return scalar::detail::fms_scalar(a, b, c);
     }
@@ -1247,13 +1294,13 @@ namespace xsimd
 #endif
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T> fnma(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T> fnma(const T& a, const T& b, const T& c) noexcept
     {
         return -(a * b) + c;
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T> fnma(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T> fnma(const T& a, const T& b, const T& c) noexcept
     {
         return scalar::detail::fnma_scalar(a, b, c);
     }
@@ -1283,13 +1330,13 @@ namespace xsimd
 #endif
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_integral<T>::value, T> fnms(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_integral_v<T>, T> fnms(const T& a, const T& b, const T& c) noexcept
     {
         return -(a * b) - c;
     }
 
     template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_floating_point<T>::value, T> fnms(const T& a, const T& b, const T& c) noexcept
+    XSIMD_INLINE std::enable_if_t<std::is_floating_point_v<T>, T> fnms(const T& a, const T& b, const T& c) noexcept
     {
         return -scalar::detail::fma_scalar(a, b, c);
     }
@@ -1320,14 +1367,16 @@ namespace xsimd
 
     namespace detail
     {
-#define XSIMD_HASSINCOS_TRAIT(func)                                                                                                           \
-    template <class S>                                                                                                                        \
-    struct has##func                                                                                                                          \
-    {                                                                                                                                         \
-        template <class T>                                                                                                                    \
-        static XSIMD_INLINE auto get(T* ptr) -> decltype(func(std::declval<T>(), std::declval<T*>(), std::declval<T*>()), std::true_type {}); \
-        static XSIMD_INLINE std::false_type get(...);                                                                                         \
-        static constexpr bool value = decltype(get((S*)nullptr))::value;                                                                      \
+#define XSIMD_HASSINCOS_TRAIT(func)                                                                             \
+    template <class T, class = void>                                                                            \
+    struct has##func : std::false_type                                                                          \
+    {                                                                                                           \
+    };                                                                                                          \
+                                                                                                                \
+    template <class T>                                                                                          \
+    struct has##func<T, std::void_t<decltype(func(std::declval<T>(), std::declval<T*>(), std::declval<T*>()))>> \
+        : std::true_type                                                                                        \
+    {                                                                                                           \
     }
 
 #define XSIMD_HASSINCOS(func, T) has##func<T>::value
@@ -1455,7 +1504,7 @@ namespace xsimd
         }
     }
 
-    template <class T, class = std::enable_if_t<std::is_floating_point<T>::value>>
+    template <class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
     XSIMD_INLINE T frexp(T const& val, int& exp) noexcept
     {
         return detail::frexp_scalar_impl(val, exp);
@@ -1476,7 +1525,7 @@ namespace xsimd
     template <class T_out, class T_in>
     XSIMD_INLINE constexpr T_out batch_cast(T_in const& val) noexcept
     {
-        static_assert(!std::is_same<T_out, bool>::value, "cannot convert to bool, use !x or x != 0");
+        static_assert(!std::is_same_v<T_out, bool>, "cannot convert to bool, use !x or x != 0");
         return static_cast<T_out>(val);
     }
 }

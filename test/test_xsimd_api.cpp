@@ -14,6 +14,13 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
+#include <bitset>
+#include <climits>
+#include <cmath>
+#include <type_traits>
+#include <utility>
+
 template <class T>
 struct scalar_type
 {
@@ -41,11 +48,14 @@ bool extract(xsimd::batch_bool<T, A> const& batch) { return batch.get(0); }
 #define INTEGRAL_TYPES_HEAD char, unsigned char, signed char, short, unsigned short, int, unsigned int, long, unsigned long
 #ifdef XSIMD_NO_SUPPORTED_ARCHITECTURE
 #define INTEGRAL_TYPES_TAIL
+#define UNSIGNED_TYPES
 #else
 #define INTEGRAL_TYPES_TAIL , xsimd::batch<char>, xsimd::batch<unsigned char>, xsimd::batch<signed char>, xsimd::batch<short>, xsimd::batch<unsigned short>, xsimd::batch<int>, xsimd::batch<unsigned int>, xsimd::batch<long>, xsimd::batch<unsigned long>
+#define UNSIGNED_TYPES , xsimd::batch<unsigned char>, xsimd::batch<unsigned short>, xsimd::batch<unsigned int>, xsimd::batch<unsigned long>
 #endif
 
 #define INTEGRAL_TYPES INTEGRAL_TYPES_HEAD INTEGRAL_TYPES_TAIL
+#define UNSIGNED_INTEGRAL_TYPES unsigned char, unsigned short, unsigned int, unsigned long UNSIGNED_TYPES
 
 //
 
@@ -366,7 +376,7 @@ struct xsimd_api_integral_types_functions
 
     /* Test when T is a batch_constant only, not a scalar. */
     template <typename U = T>
-    void test_bitwise_lshift_multiple(T const& vals, std::enable_if_t<!std::is_integral<U>::value, int> = 0)
+    void test_bitwise_lshift_multiple(T const& vals, std::enable_if_t<!std::is_integral_v<U>, int> = 0)
     {
 #ifndef XSIMD_NO_SUPPORTED_ARCHITECTURE
         constexpr auto Max = static_cast<value_type>(std::numeric_limits<value_type>::digits);
@@ -389,7 +399,7 @@ struct xsimd_api_integral_types_functions
 
     /* Test multiple does not make sense when T is scalar. */
     template <typename U = T>
-    void test_bitwise_lshift_multiple(T const&, std::enable_if_t<std::is_integral<U>::value, int> = 0)
+    void test_bitwise_lshift_multiple(T const&, std::enable_if_t<std::is_integral_v<U>, int> = 0)
     {
     }
 
@@ -411,6 +421,45 @@ struct xsimd_api_integral_types_functions
         value_type val0(5);
         value_type val1(3);
         CHECK_EQ(extract(xsimd::mod(T(val0), T(val1))), val0 % val1);
+    }
+
+    void test_popcount()
+    {
+        constexpr int bits = std::numeric_limits<value_type>::digits + std::numeric_limits<value_type>::is_signed;
+        using U = std::make_unsigned_t<value_type>;
+
+        // Check every lane of the result against std::bitset; the scalar case
+        // must not build a batch, some CI jobs have no SIMD architecture.
+        auto check = [&](value_type v)
+        {
+            INFO("popcount, value " << int64_t(v));
+            // MSVC C2975: a local constexpr is not accepted as a template
+            // argument inside a lambda; sizeof * CHAR_BIT is.
+            const auto expected = value_type(std::bitset<sizeof(value_type) * CHAR_BIT>(U(v)).count());
+            if constexpr (std::is_integral_v<T>)
+            {
+                CHECK_EQ(xsimd::popcount(v), expected);
+            }
+            else
+            {
+                auto got = xsimd::popcount(T(v));
+                std::array<value_type, T::size> lanes;
+                got.store_unaligned(lanes.data());
+                for (std::size_t l = 0; l < lanes.size(); ++l)
+                    CHECK_EQ(lanes[l], expected);
+            }
+        };
+
+        for (int i = 0; i < bits; ++i)
+        {
+            check(value_type(U(U(1) << i)));
+            check(value_type(U(U(~U(0)) << i)));
+            check(value_type(U(~U(U(~U(0)) << i))));
+        }
+        check(value_type(0));
+        check(value_type(U(~U(0))));
+        check(value_type(0x5a));
+        check(value_type(0x3c));
     }
 
     void test_rotl()
@@ -499,6 +548,201 @@ TEST_CASE_TEMPLATE("[xsimd api | integral types functions]", B, INTEGRAL_TYPES)
         Test.test_ssub();
     }
 }
+
+// The batch popcount API accepts unsigned types only, much like std::popcount.
+TEST_CASE_TEMPLATE("[xsimd api | unsigned integral types functions]", B, UNSIGNED_INTEGRAL_TYPES)
+{
+    using test_type = xsimd_api_integral_types_functions<B>;
+
+    test_type Test;
+
+    SUBCASE("popcount")
+    {
+        Test.test_popcount();
+    }
+}
+
+// Subtracting the type minimum must saturate, not wrap. Previously this was
+// computed as sadd(x, -min), and -min is not representable.
+TEST_CASE_TEMPLATE("[xsimd api | ssub at type minimum]", B, INTEGRAL_TYPES)
+{
+    using value_type = typename scalar_type<B>::type;
+    value_type lo = std::numeric_limits<value_type>::min();
+    value_type hi = std::numeric_limits<value_type>::max();
+    if (std::numeric_limits<value_type>::is_signed)
+    {
+        CHECK_EQ(extract(xsimd::ssub(B(value_type(0)), B(lo))), hi);
+        CHECK_EQ(extract(xsimd::ssub(B(value_type(1)), B(lo))), hi);
+    }
+    else
+    {
+        // lo == 0 for unsigned types.
+        CHECK_EQ(extract(xsimd::ssub(B(value_type(5)), B(lo))), value_type(5));
+    }
+}
+
+template <class B>
+struct lane_count : std::integral_constant<size_t, 1>
+{
+};
+template <class T, class A>
+struct lane_count<xsimd::batch<T, A>> : std::integral_constant<size_t, xsimd::batch<T, A>::size>
+{
+};
+
+template <class B>
+B load_lanes(typename scalar_type<B>::type const* data)
+{
+    if constexpr (std::is_integral_v<B>)
+    {
+        return *data;
+    }
+    else
+    {
+        return B::load_unaligned(data);
+    }
+}
+
+template <class T>
+T lane(T const& value, size_t) { return value; }
+
+template <class T, class A>
+T lane(xsimd::batch<T, A> const& value, size_t i) { return value.get(i); }
+
+// Rotating a negative value must reintroduce the bits shifted out, not copies
+// of the sign bit. The expected values are computed on the unsigned type, for
+// every lane. A count is reduced modulo the number of bits, so counts of 0 and
+// of the lane width or more are checked as well.
+TEST_CASE_TEMPLATE("[xsimd api | rotations of the sign bit]", B, INTEGRAL_TYPES)
+{
+    using value_type = typename scalar_type<B>::type;
+    using U = std::make_unsigned_t<value_type>;
+    constexpr int bits = sizeof(value_type) * 8;
+    constexpr size_t lanes = lane_count<B>::value;
+    auto ref_rotl = [](U u, int n)
+    {
+        constexpr int width = sizeof(value_type) * 8;
+        n %= width;
+        return n == 0 ? static_cast<value_type>(u) : static_cast<value_type>(static_cast<U>(static_cast<U>(u << n) | static_cast<U>(u >> (width - n))));
+    };
+    auto ref_rotr = [](U u, int n)
+    {
+        constexpr int width = sizeof(value_type) * 8;
+        n %= width;
+        return n == 0 ? static_cast<value_type>(u) : static_cast<value_type>(static_cast<U>(static_cast<U>(u >> n) | static_cast<U>(u << (width - n))));
+    };
+
+    // 1 followed by zeros, a pattern with the sign bit and the low bit set,
+    // and a positive pattern. Lane 0 holds the pattern itself, the other
+    // lanes hold different values derived from it.
+    U const patterns[] = { static_cast<U>(U(1) << (bits - 1)), static_cast<U>((U(1) << (bits - 1)) | U(1)), static_cast<U>(0x6B) };
+    int const counts[] = { 0, 1, bits - 1, bits, bits + 1, 2 * bits + 3 };
+    for (U pattern : patterns)
+    {
+        std::array<value_type, lanes> in, shifts;
+        for (size_t i = 0; i < lanes; ++i)
+        {
+            in[i] = static_cast<value_type>(static_cast<U>(pattern ^ static_cast<U>(static_cast<U>(i) * static_cast<U>(0x9E37))));
+            shifts[i] = static_cast<value_type>(counts[(i + pattern) % 6]);
+        }
+        B const v = load_lanes<B>(in.data());
+
+        auto check = [&](B const& left, B const& right, auto left_count, auto right_count)
+        {
+            for (size_t i = 0; i < lanes; ++i)
+            {
+                CHECK_EQ(lane(left, i), ref_rotl(static_cast<U>(in[i]), left_count(i)));
+                CHECK_EQ(lane(right, i), ref_rotr(static_cast<U>(in[i]), right_count(i)));
+            }
+        };
+
+        // fixed counts
+        auto check_fixed = [&](auto count)
+        {
+            constexpr int k = decltype(count)::value;
+            auto const same = [&](size_t)
+            { return k; };
+            check(xsimd::rotl<k>(v), xsimd::rotr<k>(v), same, same);
+        };
+        check_fixed(std::integral_constant<int, 0>());
+        check_fixed(std::integral_constant<int, 1>());
+        check_fixed(std::integral_constant<int, bits - 1>());
+        // A rotation by 0 ORs the two shifts together, so a shift by 0 that
+        // returned zero would not show above. Check both of them directly.
+        if constexpr (!std::is_integral_v<B>)
+        {
+            auto const left = xsimd::bitwise_lshift<0>(v);
+            auto const right = xsimd::bitwise_rshift<0>(v);
+            for (size_t i = 0; i < lanes; ++i)
+            {
+                CHECK_EQ(lane(left, i), in[i]);
+                CHECK_EQ(lane(right, i), in[i]);
+            }
+        }
+
+        // the same count in every lane
+        for (int k : { 0, 1, 3, bits - 1, bits, bits + 1, 2 * bits + 3 })
+        {
+            auto const same = [k](size_t)
+            { return k; };
+            check(xsimd::rotl(v, k), xsimd::rotr(v, k), same, same);
+        }
+
+        // a different count in every lane
+        B const by = load_lanes<B>(shifts.data());
+        auto const per_lane = [&](size_t i)
+        { return static_cast<int>(shifts[i]); };
+        check(xsimd::rotl(v, by), xsimd::rotr(v, by), per_lane, per_lane);
+    }
+}
+
+TEST_CASE("[xsimd api | boolean rotations]")
+{
+    for (bool value : { false, true })
+    {
+        CHECK_EQ(xsimd::rotl<0>(value), value);
+        CHECK_EQ(xsimd::rotr<0>(value), value);
+        CHECK_EQ(xsimd::rotl(value, 0), value);
+        CHECK_EQ(xsimd::rotr(value, 0), value);
+        CHECK_EQ(xsimd::rotl<const bool>(value, 0), value);
+        CHECK_EQ(xsimd::rotr<const bool>(value, 0), value);
+    }
+}
+
+#ifndef XSIMD_NO_SUPPORTED_ARCHITECTURE
+// The 8-bit fixed right shift is built from a 16-bit shift and a mask that
+// removes the bits coming from the neighbouring byte.
+template <class T, size_t... Shifts>
+void check_fixed_rshift_8bit(std::index_sequence<Shifts...>)
+{
+    using B = xsimd::batch<T>;
+    std::array<T, B::size> in, out;
+    for (int base = 0; base < 256; ++base)
+    {
+        for (size_t i = 0; i < B::size; ++i)
+        {
+            in[i] = static_cast<T>(base + 37 * i);
+        }
+        B const v = B::load_unaligned(in.data());
+        auto check = [&](auto shift_tag)
+        {
+            constexpr size_t shift = decltype(shift_tag)::value;
+            xsimd::bitwise_rshift<shift>(v).store_unaligned(out.data());
+            for (size_t i = 0; i < B::size; ++i)
+            {
+                CHECK_EQ(out[i], static_cast<T>(in[i] >> shift));
+            }
+        };
+        (check(std::integral_constant<size_t, Shifts> {}), ...);
+    }
+}
+
+TEST_CASE("[xsimd api | fixed right shift of 8-bit integers]")
+{
+    check_fixed_rshift_8bit<uint8_t>(std::make_index_sequence<8> {});
+    check_fixed_rshift_8bit<int8_t>(std::make_index_sequence<8> {});
+}
+#endif
 
 /*
  * Functions that apply on floating points types only
@@ -668,7 +912,7 @@ struct xsimd_api_float_types_functions
     {
         value_type val(3.3);
         int res;
-        std::conditional_t<std::is_floating_point<T>::value, int, xsimd::as_integer_t<T>> vres;
+        std::conditional_t<std::is_floating_point_v<T>, int, xsimd::as_integer_t<T>> vres;
         CHECK_EQ(extract(xsimd::frexp(T(val), vres)), std::frexp(val, &res));
         CHECK_EQ(extract(vres), res);
     }
@@ -697,7 +941,7 @@ struct xsimd_api_float_types_functions
     {
         value_type val0(4);
         xsimd::as_integer_t<value_type> val1(2);
-        using exponent_type = std::conditional_t<std::is_scalar<T>::value, int, xsimd::as_integer_t<T>>;
+        using exponent_type = std::conditional_t<std::is_scalar_v<T>, int, xsimd::as_integer_t<T>>;
         CHECK_EQ(extract(xsimd::ldexp(T(val0), exponent_type(val1))), std::ldexp(val0, static_cast<int>(val1)));
     }
     void test_lgamma()
@@ -761,6 +1005,15 @@ struct xsimd_api_float_types_functions
         value_type val(3.1);
         CHECK_EQ(extract(xsimd::nearbyint_as_int(T(val))), long(std::nearbyint(val)));
     }
+#ifndef __FAST_MATH__
+    void test_neg_signed_zero()
+    {
+        value_type pos_zero(0.0);
+        value_type neg_zero(-0.0);
+        CHECK(std::signbit(extract(xsimd::neg(T(pos_zero)))));
+        CHECK_FALSE(std::signbit(extract(xsimd::neg(T(neg_zero)))));
+    }
+#endif
     void test_nextafter()
     {
         value_type val0(3);
@@ -1046,6 +1299,13 @@ TEST_CASE_TEMPLATE("[xsimd api | float types functions]", B, FLOAT_TYPES)
         Test.test_nearbyint_as_int();
     }
 
+#ifndef __FAST_MATH__
+    SUBCASE("neg_signed_zero")
+    {
+        Test.test_neg_signed_zero();
+    }
+#endif
+
     SUBCASE("nextafter")
     {
         Test.test_nextafter();
@@ -1289,7 +1549,7 @@ struct xsimd_api_all_types_functions
 
         value_type val2(2);
         value_type val3(3);
-        if (std::is_integral<value_type>::value)
+        if (std::is_integral_v<value_type>)
             CHECK_EQ(extract(xsimd::avgr(T(val2), T(val3))), (val2 + val3 + 1) / value_type(2));
         else
             CHECK_EQ(extract(xsimd::avgr(T(val2), T(val3))), (val2 + val3) / value_type(2));

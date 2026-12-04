@@ -24,24 +24,24 @@ using namespace std::placeholders;
 namespace detail_test_mulhilo
 {
     template <class T>
-    std::enable_if_t<std::is_integral<T>::value && (sizeof(T) <= 4), T>
+    std::enable_if_t<std::is_integral_v<T> && (sizeof(T) <= 4), T>
     mulhi_reference(T x, T y) noexcept
     {
-        using W = std::conditional_t<std::is_signed<T>::value, int64_t, uint64_t>;
+        using W = std::conditional_t<std::is_signed_v<T>, int64_t, uint64_t>;
         return static_cast<T>((static_cast<W>(x) * static_cast<W>(y)) >> (8 * sizeof(T)));
     }
 
 #if defined(__SIZEOF_INT128__)
     template <class T>
-    std::enable_if_t<std::is_integral<T>::value && (sizeof(T) == 8), T>
+    std::enable_if_t<std::is_integral_v<T> && (sizeof(T) == 8), T>
     mulhi_reference(T x, T y) noexcept
     {
-        using W = std::conditional_t<std::is_signed<T>::value, __int128, unsigned __int128>;
+        using W = std::conditional_t<std::is_signed_v<T>, __int128, unsigned __int128>;
         return static_cast<T>((static_cast<W>(x) * static_cast<W>(y)) >> 64);
     }
 #else
     template <class T>
-    std::enable_if_t<std::is_integral<T>::value && (sizeof(T) == 8), T>
+    std::enable_if_t<std::is_integral_v<T> && (sizeof(T) == 8), T>
     mulhi_reference(T x, T y) noexcept
     {
         uint64_t ux = static_cast<uint64_t>(x);
@@ -51,7 +51,7 @@ namespace detail_test_mulhilo
         uint64_t ll = xl * yl, lh = xl * yh, hl = xh * yl, hh = xh * yh;
         uint64_t mid = (ll >> 32) + (lh & 0xffffffffULL) + (hl & 0xffffffffULL);
         uint64_t hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
-        if (std::is_signed<T>::value)
+        if (std::is_signed_v<T>)
         {
             if (x < 0)
                 hi -= uy;
@@ -107,7 +107,7 @@ struct batch_test
         auto b_converted = static_cast<typename batch_type::register_type>(b1);
         auto b_native = b1.to_native();
         // Check via decltype as register_type raises warning for ignored attributes
-        CHECK(std::is_same<decltype(b_native), decltype(b_converted)>::value);
+        CHECK(std::is_same_v<decltype(b_native), decltype(b_converted)>);
 
         batch_type b2 = b_native; // Converting ctor
         CHECK_BATCH_EQ(b1, b2);
@@ -246,6 +246,23 @@ struct batch_test
             INFO("-batch");
             CHECK_BATCH_EQ(res, expected);
         }
+#ifndef __FAST_MATH__
+        // -batch at signed zero, which CHECK_BATCH_EQ cannot see: it compares
+        // with ==, and +0 == -0.
+        if constexpr (std::is_floating_point_v<value_type>)
+        {
+            value_type pos_zero(0.0);
+            value_type neg_zero(-0.0);
+            batch_type pos_res = -batch_type(pos_zero);
+            batch_type neg_res = -batch_type(neg_zero);
+            INFO("-batch (signed zero)");
+            for (size_t i = 0; i < size; ++i)
+            {
+                CHECK(std::signbit(pos_res.get(i)));
+                CHECK_FALSE(std::signbit(neg_res.get(i)));
+            }
+        }
+#endif
         // batch + batch
         {
             array_type expected;
@@ -411,7 +428,7 @@ struct batch_test
         // edge operands that actually exercise the high half
         constexpr value_type vmin = std::numeric_limits<value_type>::min();
         constexpr value_type vmax = std::numeric_limits<value_type>::max();
-        constexpr bool is_signed = std::is_signed<value_type>::value;
+        constexpr bool is_signed = std::is_signed_v<value_type>;
 
         // Pattern A: extremes paired with extremes (covers vmax*vmax, vmin*vmin,
         // vmin*vmax, vmin*-1 — the classic signed-overflow corners).
@@ -997,7 +1014,7 @@ struct batch_test
             std::transform(lhs.cbegin(), lhs.cend(), rhs.cbegin(), expected.begin(),
                            [](const value_type& l, const value_type& r) -> value_type
                            {
-                               if (std::is_integral<value_type>::value)
+                               if (std::is_integral_v<value_type>)
                                {
                                    return static_cast<value_type>(((long long)l + r) / 2);
                                }
@@ -1015,7 +1032,7 @@ struct batch_test
             std::transform(lhs.cbegin(), lhs.cend(), rhs.cbegin(), expected.begin(),
                            [](const value_type& l, const value_type& r) -> value_type
                            {
-                               if (std::is_integral<value_type>::value)
+                               if (std::is_integral_v<value_type>)
                                {
                                    return static_cast<value_type>(((long long)l + r) / 2 + ((long long)(l + r) & 1));
                                }
@@ -1052,6 +1069,22 @@ struct batch_test
             value_type res = reduce_min(batch_lhs());
             INFO("reduce_min");
             CHECK_SCALAR_EQ(res, expected);
+        }
+        // reduce_max / reduce_min with the extremum at each position
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            array_type data;
+            data.fill(value_type(1));
+            {
+                data[i] = std::numeric_limits<value_type>::max();
+                INFO("reduce_max, extremum at index ", i);
+                CHECK_SCALAR_EQ(reduce_max(batch_type::load_unaligned(data.data())), data[i]);
+            }
+            {
+                data[i] = std::numeric_limits<value_type>::lowest();
+                INFO("reduce_min, extremum at index ", i);
+                CHECK_SCALAR_EQ(reduce_min(batch_type::load_unaligned(data.data())), data[i]);
+            }
         }
         // reduce_mul
         {
@@ -1135,11 +1168,11 @@ private:
 
     void init_operands()
     {
-        XSIMD_IF_CONSTEXPR(std::is_integral<value_type>::value)
+        if constexpr (std::is_integral_v<value_type>)
         {
             for (size_t i = 0; i < size; ++i)
             {
-                bool negative_lhs = std::is_signed<value_type>::value && (i % 2 == 1);
+                bool negative_lhs = std::is_signed_v<value_type> && (i % 2 == 1);
                 lhs[i] = value_type(i) * (negative_lhs ? -3 : 3);
                 if (lhs[i] == value_type(0))
                 {
