@@ -105,7 +105,7 @@ jobs:
       - name: Build
         run: cmake --build _build
       - name: Test
-        run: ./_build/test/test_xsimd
+        run: stdbuf -o0 ./_build/test/test_xsimd
 
   build-windows-clang-cl:
     name: 'clang-cl x64 ${{ matrix.config.name }}'

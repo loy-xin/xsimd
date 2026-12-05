@@ -175,6 +175,8 @@ if(BUILD_ARCHITECTURE_TESTS)
     add_subdirectory(architectures)
 endif()
 
+add_subdirectory(scalar)
+
 if(EMULATED_COMPILE_FLAGS)
     message(STATUS ${EMULATED_COMPILE_FLAGS})
     target_compile_options(test_xsimd PRIVATE ${EMULATED_COMPILE_FLAGS})
