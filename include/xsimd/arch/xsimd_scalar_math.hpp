@@ -343,6 +343,20 @@ namespace xsimd
                 return fma_scalar(x, horner1_scalar<T, c1, args...>(x), coef_scalar<T, c0>());
             }
 
+            // Branch-free round-to-nearest-even for bounded arguments:
+            // |v| must stay below 2^22 so that v + 1.5*2^nmb stays inside
+            // [2^nmb, 2^(nmb+1)) for both signs, where the ulp is exactly
+            // 1 and the add rounds to the nearest even integer (true for
+            // all reduction call sites here, where v is at most ~2^20).
+            template <class T>
+            XSIMD_INLINE T fast_round_scalar(T v) noexcept
+            {
+                as_unsigned_integer_t<T> bits = (as_unsigned_integer_t<T>(xsimd::constants::maxexponent<T>() + xsimd::constants::nmb<T>())
+                    << xsimd::constants::nmb<T>()) + (as_unsigned_integer_t<T>(1) << (xsimd::constants::nmb<T>() - 1));
+                T t2n = bit_cast<T>(bits); // 1.5 * 2^nmb
+                return (v + t2n) - t2n;
+            }
+
             // Mirror of kernel::detail::quadrant.
             XSIMD_INLINE float quadrant_scalar(float x) noexcept
             {
@@ -358,9 +372,58 @@ namespace xsimd
                 return (a - floor_scalar(a)) * 4.;
             }
 
+            // Cold tail of trigo_reduce (mediumpi / rem_pio2 paths), kept
+            // out-of-line so the hot reducer below stays small enough for
+            // the compiler to inline into its callers.
+            template <class T>
+#if defined(_MSC_VER)
+            inline __declspec(noinline)
+#else
+            __attribute__((noinline))
+#endif
+            T trigo_reduce_cold(T x, T& xr) noexcept
+            {
+                const T pio2_1 = xsimd::constants::pio2_1<T>();
+                const T pio2_2 = xsimd::constants::pio2_2<T>();
+                const T pio2_3 = xsimd::constants::pio2_3<T>();
+                const T pio2_1t = xsimd::constants::pio2_1t<T>();
+                const T pio2_2t = xsimd::constants::pio2_2t<T>();
+                const T pio2_3t = xsimd::constants::pio2_3t<T>();
+                if (x <= xsimd::constants::mediumpi<T>())
+                {
+                    T fn = fast_round_scalar(x * xsimd::constants::twoopi<T>());
+                    T r = x - fn * pio2_1;
+                    T w = fn * pio2_1t;
+                    T t = r;
+                    w = fn * pio2_2;
+                    r = t - w;
+                    w = fn * pio2_2t - ((t - r) - w);
+                    t = r;
+                    w = fn * pio2_3;
+                    r = t - w;
+                    w = fn * pio2_3t - ((t - r) - w);
+                    xr = r - w;
+                    return quadrant_scalar(fn);
+                }
+#ifndef XSIMD_SCALAR_SKIP_SPECIALS
+                if (x == detail::inf_scalar(T()))
+                {
+                    // mirror the batch scalar-loop fallback, which
+                    // assigns quiet_NaN (limits) for infinite args
+                    xr = detail::quiet_nan_scalar(T());
+                    return T(0);
+                }
+#endif
+                double y[2];
+                int32_t n = ::xsimd::detail::__ieee754_rem_pio2(static_cast<double>(x), y);
+                xr = T(y[0]);
+                return T(n & 3);
+            }
+
             // Mirror of kernel::detail::trigo_reducer (radian tag). The
             // reduction branches are scalar here; the large-argument case
-            // calls the libm-free scalar fdlibm __ieee754_rem_pio2.
+            // calls the libm-free scalar fdlibm __ieee754_rem_pio2 (kept
+            // out-of-line in trigo_reduce_cold).
             template <class T>
             XSIMD_INLINE T trigo_reduce(T x, T& xr) noexcept
             {
@@ -368,9 +431,6 @@ namespace xsimd
                 const T pio2_1 = xsimd::constants::pio2_1<T>();
                 const T pio2_2 = xsimd::constants::pio2_2<T>();
                 const T pio2_3 = xsimd::constants::pio2_3<T>();
-                const T pio2_1t = xsimd::constants::pio2_1t<T>();
-                const T pio2_2t = xsimd::constants::pio2_2t<T>();
-                const T pio2_3t = xsimd::constants::pio2_3t<T>();
 
                 if (x <= pio4)
                 {
@@ -388,44 +448,13 @@ namespace xsimd
                 }
                 else if (x <= xsimd::constants::twentypi<T>())
                 {
-                    T xi = nearbyint_scalar(x * xsimd::constants::twoopi<T>());
+                    T xi = fast_round_scalar(x * xsimd::constants::twoopi<T>());
                     xr = fma_scalar(-xi, pio2_1, x);
                     xr -= xi * pio2_2;
                     xr -= xi * pio2_3;
                     return quadrant_scalar(xi);
                 }
-                else if (x <= xsimd::constants::mediumpi<T>())
-                {
-                    T fn = nearbyint_scalar(x * xsimd::constants::twoopi<T>());
-                    T r = x - fn * pio2_1;
-                    T w = fn * pio2_1t;
-                    T t = r;
-                    w = fn * pio2_2;
-                    r = t - w;
-                    w = fn * pio2_2t - ((t - r) - w);
-                    t = r;
-                    w = fn * pio2_3;
-                    r = t - w;
-                    w = fn * pio2_3t - ((t - r) - w);
-                    xr = r - w;
-                    return quadrant_scalar(fn);
-                }
-                else
-                {
-#ifndef XSIMD_SCALAR_SKIP_SPECIALS
-                    if (x == detail::inf_scalar(T()))
-                    {
-                        // mirror the batch scalar-loop fallback, which
-                        // assigns quiet_NaN (limits) for infinite args
-                        xr = detail::quiet_nan_scalar(T());
-                        return T(0);
-                    }
-#endif
-                    double y[2];
-                    int32_t n = ::xsimd::detail::__ieee754_rem_pio2(static_cast<double>(x), y);
-                    xr = T(y[0]);
-                    return T(n & 3);
-                }
+                return trigo_reduce_cold(x, xr);
             }
 
             // -------------------
@@ -679,7 +708,16 @@ namespace xsimd
             // Mirror of exp_reduction<float, exp_tag>.
             XSIMD_INLINE float exp_reduce(float a, float& x) noexcept
             {
-                float k = nearbyint_scalar(xsimd::constants::invlog_2<float>() * a);
+                // |a| is bounded by maxlog (~88) in the exp path, so
+                // |invlog_2 * a| < 128 and the 2^23 magic-number trick
+                // rounds it to the nearest even integer exactly, without
+                // the sign handling / branches of nearbyint_scalar.
+                float kf = xsimd::constants::invlog_2<float>() * a;
+                // 1.5 * 2^23: the sum stays inside [2^23, 2^24) for both
+                // signs of the bounded argument, where the ulp is exactly 1,
+                // so the add rounds to the nearest even integer.
+                const float t2n = 12582912.0f;
+                float k = (kf + t2n) - t2n;
                 x = fma_scalar(-k, xsimd::constants::log_2hi<float>(), a);
                 x = fma_scalar(-k, xsimd::constants::log_2lo<float>(), x);
                 return k;
@@ -688,7 +726,16 @@ namespace xsimd
             // Mirror of exp_reduction<double, exp_tag>.
             XSIMD_INLINE double exp_reduce(double a, double& hi, double& lo, double& x) noexcept
             {
-                double k = nearbyint_scalar(xsimd::constants::invlog_2<double>() * a);
+                // |a| is bounded by maxlog (~709) in the exp path, so
+                // |invlog_2 * a| < 1024 and the 2^52 magic-number trick
+                // rounds it to the nearest even integer exactly, without
+                // the sign handling / branches of nearbyint_scalar.
+                double kf = xsimd::constants::invlog_2<double>() * a;
+                // 1.5 * 2^52: the sum stays inside [2^52, 2^53) for both
+                // signs of the bounded argument, where the ulp is exactly 1,
+                // so the add rounds to the nearest even integer. Built by
+                // bit pattern (libm-free, MSVC has no constexpr bit_cast).
+                double k = (kf + 6755399441055744.0) - 6755399441055744.0;
                 hi = fma_scalar(-k, xsimd::constants::log_2hi<double>(), a);
                 lo = k * xsimd::constants::log_2lo<double>();
                 x = hi - lo;
@@ -969,7 +1016,7 @@ namespace xsimd
                           // mirroring the batch float asin NaN handling
                 return detail::flip_sign(z1, sign);
             z = x_larger_05 ? pio2<float>() - (z1 + z1) : z1;
-            return sign != 0.f ? detail::flip_sign(z, sign) : z;
+            return detail::flip_sign(z, sign);
         }
 
         XSIMD_INLINE double asin(double self) noexcept
@@ -978,24 +1025,35 @@ namespace xsimd
             using constants::pio_2lo;
             using constants::sqrteps;
             double x = detail::abs_scalar(self);
-            bool small_cond = x < sqrteps<double>();
-            double ct1 = bit_cast<double>(int64_t(0x3fe4000000000000));
-            double zz1 = 1. - x;
-            double vp = zz1 * detail::horner_scalar<double, 0x403c896240f3081dull, 0xc03991aaac01ab68ull, 0x401bdff5baf33e6aull, 0xbfe2079259f9290full, 0x3f684fc3988e9f08ull>(zz1) / detail::horner1_scalar<double, 0x40756709b0b644beull, 0xc077fe08959063eeull, 0x40626219af6a7f42ull, 0xc035f2a2b6bf5d8cull>(zz1);
-            zz1 = detail::sqrt_scalar(zz1 + zz1);
-            double z = pio4<double>() - zz1;
-            zz1 = detail::fms_scalar(zz1, vp, pio_2lo<double>());
-            z = z - zz1;
-            zz1 = z + pio4<double>();
-            double zz2 = self * self;
-            z = zz2 * detail::horner_scalar<double, 0xc020656c06ceafd5ull, 0x40339007da779259ull, 0xc0304331de27907bull, 0x4015c74b178a2dd9ull, 0xbfe34341333e5c16ull, 0x3f716b9b0bd48ad3ull>(zz2) / detail::horner1_scalar<double, 0xc04898220a3607acull, 0x4061705684ffbf9dull, 0xc06265bb6d3576d7ull, 0x40519fc025fe9054ull, 0xc02d7b590b5e0eabull>(zz2);
-            zz2 = detail::fma_scalar(x, z, x);
+            double sign = detail::sign_bit_of(self);
+            // Branch selection instead of compute-both-then-select: the
+            // unselected approximation is never observed, so results stay
+            // bit-identical to the batch select while skipping half the work.
             if (x > 1.)
                 return detail::nan_like_batch<double>();
             if (x != x) // NaN input: bit-level abs, mirroring batch NaN propagation
                 return x;
-            double r = small_cond ? x : (x > ct1 ? zz1 : zz2);
-            return detail::flip_sign(r, detail::sign_bit_of(self));
+            if (x < sqrteps<double>())
+                return detail::flip_sign(x, sign);
+            double ct1 = bit_cast<double>(int64_t(0x3fe4000000000000));
+            double r;
+            if (x > ct1)
+            {
+                double zz1 = 1. - x;
+                double vp = zz1 * detail::horner_scalar<double, 0x403c896240f3081dull, 0xc03991aaac01ab68ull, 0x401bdff5baf33e6aull, 0xbfe2079259f9290full, 0x3f684fc3988e9f08ull>(zz1) / detail::horner1_scalar<double, 0x40756709b0b644beull, 0xc077fe08959063eeull, 0x40626219af6a7f42ull, 0xc035f2a2b6bf5d8cull>(zz1);
+                zz1 = detail::sqrt_scalar(zz1 + zz1);
+                double z = pio4<double>() - zz1;
+                zz1 = detail::fms_scalar(zz1, vp, pio_2lo<double>());
+                z = z - zz1;
+                r = z + pio4<double>();
+            }
+            else
+            {
+                double zz2 = self * self;
+                double z = zz2 * detail::horner_scalar<double, 0xc020656c06ceafd5ull, 0x40339007da779259ull, 0xc0304331de27907bull, 0x4015c74b178a2dd9ull, 0xbfe34341333e5c16ull, 0x3f716b9b0bd48ad3ull>(zz2) / detail::horner1_scalar<double, 0xc04898220a3607acull, 0x4061705684ffbf9dull, 0xc06265bb6d3576d7ull, 0x40519fc025fe9054ull, 0xc02d7b590b5e0eabull>(zz2);
+                r = detail::fma_scalar(x, z, x);
+            }
+            return detail::flip_sign(r, sign);
         }
 
         // ---------------- acos ----------------
@@ -1167,7 +1225,13 @@ namespace xsimd
             using constants::log_2;
             using constants::maxlog2;
             using constants::minlog2;
-            float k = detail::nearbyint_scalar(self);
+            // |self| < 2^7 on the fast path (saturation handled below), so
+            // with t2n = 1.5 * 2^23 the sum stays inside [2^23, 2^24) for
+            // both signs, where the ulp is exactly 1: branch-free
+            // round-to-nearest-even, replacing nearbyint_scalar.
+            float kf = self;
+            const float t2n = 12582912.0f; // 1.5 * 2^23
+            float k = (kf + t2n) - t2n;
             float x = self - k;
             float y = detail::horner_scalar<float,
                                             0x3e75fdf1, 0x3d6356eb,
@@ -1187,7 +1251,12 @@ namespace xsimd
             using constants::log_2;
             using constants::maxlog2;
             using constants::minlog2;
-            double k = detail::nearbyint_scalar(self);
+            // |self| is bounded by maxlog2 (~1024) in the exp2 path, so the
+            // 2^52 magic-number trick rounds it to the nearest even integer
+            // exactly, without the sign handling / branches of
+            // nearbyint_scalar. Built by bit pattern (libm-free, MSVC has no
+            // constexpr bit_cast).
+            double k = (self + 6755399441055744.0) - 6755399441055744.0;
             double x = (self - k) * log_2<double>();
             double t = x * x;
             double c = detail::fnma_scalar(t,
@@ -1247,7 +1316,13 @@ namespace xsimd
             using constants::maxexponent;
             using constants::maxlog;
             using constants::nmb;
-            double k = detail::nearbyint_scalar(invlog_2<double>() * self);
+            // |invlog_2 * self| stays below ~1080 across the expm1 domain
+            // (self in [logeps, maxlog]), so the 2^52 magic-number trick
+            // rounds it to the nearest even integer exactly, replacing
+            // nearbyint_scalar. Built by bit pattern (libm-free, MSVC has no
+            // constexpr bit_cast).
+            double kf = invlog_2<double>() * self;
+            double k = (kf + 6755399441055744.0) - 6755399441055744.0;
             double hi = detail::fnma_scalar(k, log_2hi<double>(), self);
             double lo = k * log_2lo<double>();
             double x = hi - lo;
@@ -1645,29 +1720,93 @@ namespace xsimd
             return x - i;
         }
 
-        // cbrt: scale the argument to [1, 8) with a power-of-two exponent,
-        // then Newton iterations; the scaling keeps the iteration
-        // well-conditioned for any input magnitude (libm-free).
+        // cbrt: mirrors the batch common kernel (boost/simd origin) so
+        // scalar and batch results are bit-identical: frexp-style
+        // reduction to [0.5, 1), polynomial approximation, exponent
+        // handling modulo 3 with cbrt(2) / cbrt(4) factors, then Newton
+        // refinement steps.
         template <class T>
         XSIMD_INLINE T cbrt(T x) noexcept
         {
             if (x != x)
                 return x;
-            bool neg = x < T(0.);
-            T a = neg ? -x : x;
-            if (a == T(0.) || a == detail::inf_scalar(T()))
-                return x;
-            // exponent decomposition without frexp: exponent as integer
-            as_integer_t<T> ib = bit_cast<as_integer_t<T>>(a);
-            int e = int((ib >> xsimd::constants::nmb<T>()) - as_integer_t<T>(xsimd::constants::maxexponent<T>()));
-            int e3 = e / 3;
-            T scaled = detail::ldexp_scalar(a, -3 * e3); // in [1, 8)
-            // coarse initial guess on [1, 8); Newton converges from any
-            // positive start
-            T r = scaled < T(2.) ? T(1.2) : (scaled < T(4.) ? T(2.) : T(3.));
-            for (int k = 0; k < 8; ++k)
-                r = (T(2.) * r + scaled / (r * r)) / T(3.);
-            return detail::ldexp_scalar(r, e3) * (neg ? T(-1.) : T(1.));
+            T self = x;
+            T z = detail::abs_scalar(x);
+#ifndef XSIMD_NO_DENORMALS
+            bool denormal = z < xsimd::constants::smallestposval<T>();
+            if (denormal)
+                z *= xsimd::constants::twotonmb<T>();
+            T f = denormal ? xsimd::constants::twotonmbo3<T>() : T(1.);
+#endif
+            // frexp, common-kernel semantics (z > 0 here)
+            as_integer_t<T> ib = bit_cast<as_integer_t<T>>(z);
+            int e = int((ib & xsimd::constants::mask1frexp<T>()) >> xsimd::constants::nmb<T>())
+                - int(xsimd::constants::maxexponentm1<T>());
+            ib = (ib & ~xsimd::constants::mask1frexp<T>()) | xsimd::constants::mask2frexp<T>();
+            T m = bit_cast<T>(ib); // in [0.5, 1)
+            // polynomial on [0.5, 1)
+            T r;
+            if (std::is_same<T, float>::value)
+            {
+                r = detail::horner_scalar<float,
+                                          0x3ece0609,
+                                          0x3f91eb77,
+                                          0xbf745265,
+                                          0x3f0bf0fe,
+                                          0xbe09e49a>(m);
+                const float CBRT2 = bit_cast<float>(0x3fa14518u);
+                const float CBRT4 = bit_cast<float>(0x3fcb2ff5u);
+                const float CBRT2I = bit_cast<float>(0x3f4b2ff5u);
+                const float CBRT4I = bit_cast<float>(0x3f214518u);
+                int e1 = e >= 0 ? e : -e;
+                int rem = e1;
+                e1 /= 3;
+                rem -= e1 * 3;
+                e = e1 * (e >= 0 ? 1 : -1);
+                T cbrt2 = e >= 0 ? CBRT2 : CBRT2I;
+                T cbrt4 = e >= 0 ? CBRT4 : CBRT4I;
+                T fact = rem == 1 ? cbrt2 : T(1.);
+                if (rem == 2)
+                    fact = cbrt4;
+                r = detail::ldexp_scalar(r * fact, e);
+                r -= (r - z / (r * r)) * (1.f / 3.f);
+            }
+            else
+            {
+                r = detail::horner_scalar<double,
+                                         0x3fd9c0c12122a4feull,
+                                         0x3ff23d6ee505873aull,
+                                         0xbfee8a4ca3ba37b8ull,
+                                         0x3fe17e1fc7e59d58ull,
+                                         0xbfc13c93386fdff6ull>(m);
+                const double CBRT2 = bit_cast<double>(int64_t(0x3ff428a2f98d728b));
+                const double CBRT4 = bit_cast<double>(int64_t(0x3ff965fea53d6e3d));
+                const double CBRT2I = bit_cast<double>(int64_t(0x3fe965fea53d6e3d));
+                const double CBRT4I = bit_cast<double>(int64_t(0x3fe428a2f98d728b));
+                int e1 = e >= 0 ? e : -e;
+                int rem = e1;
+                e1 /= 3;
+                rem -= e1 * 3;
+                e = e1 * (e >= 0 ? 1 : -1);
+                T cbrt2 = e >= 0 ? CBRT2 : CBRT2I;
+                T cbrt4 = e >= 0 ? CBRT4 : CBRT4I;
+                T fact = rem == 1 ? cbrt2 : T(1.);
+                if (rem == 2)
+                    fact = cbrt4;
+                r = detail::ldexp_scalar(r * fact, e);
+                r -= (r - z / (r * r)) * (1. / 3.);
+                r -= (r - z / (r * r)) * (1. / 3.);
+            }
+#ifndef XSIMD_NO_DENORMALS
+            r = detail::flip_sign(r, detail::sign_bit_of(self)) * f;
+#else
+            r = detail::flip_sign(r, detail::sign_bit_of(self));
+#endif
+#ifndef XSIMD_NO_INFINITIES
+            if (self == T(0.) || detail::abs_scalar(self) == detail::inf_scalar(T()))
+                return self;
+#endif
+            return r;
         }
 
         /***********************************************************

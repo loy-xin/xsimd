@@ -240,6 +240,120 @@ TEST_SUITE("ScalarPredicates")
         CHECK(xsimd::none(false));
     }
 
+    TEST_CASE("ScalarMatchesBatch")
+    {
+        // The scalar math kernels must produce the same results as the
+        // SIMD batch kernels, lane by lane, for every math function that
+        // has both a scalar and a batch implementation.
+        auto test_float = [](auto fn, auto lo, auto hi, const char* name)
+        {
+            INFO("fn " << std::string(name));
+            using T = float;
+            using B = xsimd::batch<T, xsimd::default_arch>;
+            constexpr std::size_t N = B::size;
+            constexpr std::size_t steps = 4096;
+            for (std::size_t i = 0; i < steps; ++i)
+            {
+                T v = lo + (hi - lo) * (T(i) / T(steps - 1));
+                T s = fn(v);
+                alignas(B::arch_type::alignment()) T buf[N];
+                for (std::size_t j = 0; j < N; ++j)
+                    buf[j] = v;
+                B b = B::load_unaligned(buf);
+                B r = fn(b);
+                T out[N];
+                r.store_unaligned(out);
+                for (std::size_t j = 0; j < N; ++j)
+                {
+                    INFO("input " << v << " lane " << j
+                        << " scalar " << s << " batch " << out[j]);
+                    CHECK(s == out[j]);
+                }
+            }
+        };
+
+        // transcendental & power
+        test_float([](auto v) { return xsimd::exp(v); }, -80.f, 80.f, "exp");
+        test_float([](auto v) { return xsimd::exp2(v); }, -120.f, 120.f, "exp2");
+        test_float([](auto v) { return xsimd::expm1(v); }, -80.f, 80.f, "expm1");
+        test_float([](auto v) { return xsimd::log(v); }, 1e-30f, 1e30f, "log");
+        test_float([](auto v) { return xsimd::log2(v); }, 1e-30f, 1e30f, "log2");
+        test_float([](auto v) { return xsimd::log10(v); }, 1e-30f, 1e30f, "log10");
+        test_float([](auto v) { return xsimd::log1p(v); }, -0.99f, 80.f, "log1p");
+        test_float([](auto v) { return xsimd::cbrt(v); }, -1e30f, 1e30f, "cbrt");
+        test_float([](auto v) { return xsimd::hypot(v, decltype(v)(0.7f)); }, -1e30f, 1e30f, "hypot");
+        // trigonometric
+        test_float([](auto v) { return xsimd::sin(v); }, -100.f, 100.f, "sin");
+        test_float([](auto v) { return xsimd::cos(v); }, -100.f, 100.f, "cos");
+        test_float([](auto v) { return xsimd::tan(v); }, -100.f, 100.f, "tan");
+        test_float([](auto v) { return xsimd::asin(v); }, -1.f, 1.f, "asin");
+        test_float([](auto v) { return xsimd::acos(v); }, -1.f, 1.f, "acos");
+        test_float([](auto v) { return xsimd::atan(v); }, -1e30f, 1e30f, "atan");
+        test_float([](auto v) { return xsimd::atan2(v, decltype(v)(0.7f)); }, -1e30f, 1e30f, "atan2");
+        // hyperbolic
+        test_float([](auto v) { return xsimd::sinh(v); }, -80.f, 80.f, "sinh");
+        test_float([](auto v) { return xsimd::cosh(v); }, -80.f, 80.f, "cosh");
+        test_float([](auto v) { return xsimd::tanh(v); }, -80.f, 80.f, "tanh");
+        test_float([](auto v) { return xsimd::asinh(v); }, -80.f, 80.f, "asinh");
+        test_float([](auto v) { return xsimd::acosh(v); }, 1.f, 80.f, "acosh");
+        test_float([](auto v) { return xsimd::atanh(v); }, -0.99f, 0.99f, "atanh");
+        // error / gamma
+        test_float([](auto v) { return xsimd::erf(v); }, -6.f, 6.f, "erf");
+        test_float([](auto v) { return xsimd::erfc(v); }, -6.f, 6.f, "erfc");
+
+        auto test_double = [](auto fn, auto lo, auto hi, const char* name)
+        {
+            INFO("fn " << std::string(name));
+            using T = double;
+            using B = xsimd::batch<T, xsimd::default_arch>;
+            constexpr std::size_t N = B::size;
+            constexpr std::size_t steps = 4096;
+            for (std::size_t i = 0; i < steps; ++i)
+            {
+                T v = lo + (hi - lo) * (T(i) / T(steps - 1));
+                T s = fn(v);
+                alignas(B::arch_type::alignment()) T buf[N];
+                for (std::size_t j = 0; j < N; ++j)
+                    buf[j] = v;
+                B b = B::load_unaligned(buf);
+                B r = fn(b);
+                T out[N];
+                r.store_unaligned(out);
+                for (std::size_t j = 0; j < N; ++j)
+                {
+                    INFO("input " << v << " lane " << j
+                        << " scalar " << s << " batch " << out[j]);
+                    CHECK(s == out[j]);
+                }
+            }
+        };
+
+        test_double([](auto v) { return xsimd::exp(v); }, -80., 80., "exp");
+        test_double([](auto v) { return xsimd::exp2(v); }, -1020., 1020., "exp2");
+        test_double([](auto v) { return xsimd::expm1(v); }, -80., 80., "expm1");
+        test_double([](auto v) { return xsimd::log(v); }, 1e-300, 1e300, "log");
+        test_double([](auto v) { return xsimd::log2(v); }, 1e-300, 1e300, "log2");
+        test_double([](auto v) { return xsimd::log10(v); }, 1e-300, 1e300, "log10");
+        test_double([](auto v) { return xsimd::log1p(v); }, -0.99, 80., "log1p");
+        test_double([](auto v) { return xsimd::cbrt(v); }, -1e300, 1e300, "cbrt");
+        test_double([](auto v) { return xsimd::hypot(v, decltype(v)(0.7)); }, -1e300, 1e300, "hypot");
+        test_double([](auto v) { return xsimd::sin(v); }, -100., 100., "sin");
+        test_double([](auto v) { return xsimd::cos(v); }, -100., 100., "cos");
+        test_double([](auto v) { return xsimd::tan(v); }, -100., 100., "tan");
+        test_double([](auto v) { return xsimd::asin(v); }, -1., 1., "asin");
+        test_double([](auto v) { return xsimd::acos(v); }, -1., 1., "acos");
+        test_double([](auto v) { return xsimd::atan(v); }, -1e300, 1e300, "atan");
+        test_double([](auto v) { return xsimd::atan2(v, decltype(v)(0.7)); }, -1e300, 1e300, "atan2");
+        test_double([](auto v) { return xsimd::sinh(v); }, -80., 80., "sinh");
+        test_double([](auto v) { return xsimd::cosh(v); }, -80., 80., "cosh");
+        test_double([](auto v) { return xsimd::tanh(v); }, -80., 80., "tanh");
+        test_double([](auto v) { return xsimd::asinh(v); }, -80., 80., "asinh");
+        test_double([](auto v) { return xsimd::acosh(v); }, 1., 80., "acosh");
+        test_double([](auto v) { return xsimd::atanh(v); }, -0.99, 0.99, "atanh");
+        test_double([](auto v) { return xsimd::erf(v); }, -6., 6., "erf");
+        test_double([](auto v) { return xsimd::erfc(v); }, -6., 6., "erfc");
+    }
+
     TEST_CASE("Classify")
     {
         constexpr double nan = std::numeric_limits<double>::quiet_NaN();
