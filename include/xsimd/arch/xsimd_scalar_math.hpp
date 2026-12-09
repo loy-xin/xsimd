@@ -235,12 +235,9 @@ namespace xsimd
                 i_type ib = bit_cast<i_type>(from);
                 // signbit(from): negative iff the integer pattern is negative
                 bool negative = ib < i_type(0);
-                // step direction on the integer representation: toward
-                // larger magnitude increments/decrements the magnitude bits,
-                // which is ++ib for positive and --ib for negative patterns,
-                // but the sign flip maps ++ <-> --; stepping "up" (toward
-                // +inf) means ++ib for non-negative patterns and --ib for
-                // negative ones.
+                // stepping toward +inf increments the bit pattern of
+                // non-negative values and decrements it for negative ones
+                // (the sign flip reverses the ordering of the patterns).
                 i_type stepped = up ? (negative ? ib - i_type(1) : ib + i_type(1))
                                     : (negative ? ib + i_type(1) : ib - i_type(1));
                 T r = bit_cast<T>(stepped);
@@ -747,17 +744,12 @@ namespace xsimd
             // Mirror of exp_reduction<double, exp_tag>.
             XSIMD_INLINE double exp_reduce(double a, double& hi, double& lo, double& x) noexcept
             {
-                // |a| is bounded by maxlog (~709) in the exp path, so
-                // |invlog_2 * a| < 1024 and the 2^52 magic-number trick
-                // rounds it to the nearest even integer exactly, without
-                // the sign handling / branches of nearbyint_scalar.
-                double kf = xsimd::constants::invlog_2<double>() * a;
-                // 1.5 * 2^52: the sum stays inside [2^52, 2^53) for both
-                // signs of the bounded argument, where the ulp is exactly 1,
-                // so the add rounds to the nearest even integer. Built by
-                // bit pattern (libm-free, MSVC has no constexpr bit_cast).
+                // 1.5 * 2^52 by bit pattern (libm-free, MSVC has no constexpr
+                // bit_cast); 2^52 magic-number round-to-nearest-even as in
+                // the float overload above.
                 // round_to_precision inserts a volatile store/load barrier
                 // so -ffast-math cannot reassociate the add/sub pair into kf.
+                double kf = xsimd::constants::invlog_2<double>() * a;
                 double k = detail::round_to_precision(kf + 6755399441055744.0) - 6755399441055744.0;
                 hi = fma_scalar(-k, xsimd::constants::log_2hi<double>(), a);
                 lo = k * xsimd::constants::log_2lo<double>();
@@ -1242,10 +1234,9 @@ namespace xsimd
             using constants::log_2;
             using constants::maxlog2;
             using constants::minlog2;
-            // |self| < 2^7 on the fast path (saturation handled below), so
-            // with t2n = 1.5 * 2^23 the sum stays inside [2^23, 2^24) for
-            // both signs, where the ulp is exactly 1: branch-free
-            // round-to-nearest-even, replacing nearbyint_scalar.
+            // |self| < 2^7 on the fast path (saturation handled below);
+            // 2^23 magic-number round-to-nearest-even, replacing
+            // nearbyint_scalar (see exp_reduce for the ulp argument).
             float kf = self;
             const float t2n = 12582912.0f; // 1.5 * 2^23
             // round_to_precision blocks -ffast-math reassociation of the
@@ -1270,11 +1261,9 @@ namespace xsimd
             using constants::log_2;
             using constants::maxlog2;
             using constants::minlog2;
-            // |self| is bounded by maxlog2 (~1024) in the exp2 path, so the
-            // 2^52 magic-number trick rounds it to the nearest even integer
-            // exactly, without the sign handling / branches of
-            // nearbyint_scalar. Built by bit pattern (libm-free, MSVC has no
-            // constexpr bit_cast).
+            // 2^52 magic-number round-to-nearest-even (see exp_reduce for
+            // the ulp argument), built by bit pattern (libm-free, MSVC has
+            // no constexpr bit_cast).
             // round_to_precision blocks -ffast-math reassociation of the
             // magic-number add/sub pair (see exp_reduce).
             double k = detail::round_to_precision(self + 6755399441055744.0) - 6755399441055744.0;
@@ -1338,10 +1327,9 @@ namespace xsimd
             using constants::maxlog;
             using constants::nmb;
             // |invlog_2 * self| stays below ~1080 across the expm1 domain
-            // (self in [logeps, maxlog]), so the 2^52 magic-number trick
-            // rounds it to the nearest even integer exactly, replacing
-            // nearbyint_scalar. Built by bit pattern (libm-free, MSVC has no
-            // constexpr bit_cast).
+            // (self in [logeps, maxlog]); 2^52 magic-number
+            // round-to-nearest-even, replacing nearbyint_scalar (see
+            // exp_reduce for the ulp argument).
             double kf = invlog_2<double>() * self;
             // round_to_precision blocks -ffast-math reassociation of the
             // magic-number add/sub pair (see exp_reduce).
