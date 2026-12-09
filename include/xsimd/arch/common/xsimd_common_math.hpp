@@ -465,7 +465,7 @@ namespace xsimd
             }
             batch_type z = x / (batch_type(1.) + x);
             z -= batch_type(0.4f);
-            batch_type r2 = batch_type(1.) - exp(-x * x) * detail::erf_kernel<batch_type>::erfc2(z);
+            batch_type r2 = fnma(exp(-x * x), detail::erf_kernel<batch_type>::erfc2(z), batch_type(1.));
             r2 = select(self < batch_type(0.), -r2, r2);
             r1 = select(test1, r1, r2);
 #ifndef XSIMD_NO_INFINITIES
@@ -495,13 +495,13 @@ namespace xsimd
             batch_type ex = exp(-xx);
             if (any(test3))
             {
-                batch_type z = batch_type(1.) - ex * detail::erf_kernel<batch_type>::erfc2(x);
+                batch_type z = fnma(ex, detail::erf_kernel<batch_type>::erfc2(x), batch_type(1.));
                 batch_type r2 = select(self < batch_type(0.), -z, z);
                 r1 = select(test1, r1, r2);
                 if (all(test1 || test3))
                     return r1;
             }
-            batch_type z = batch_type(1.) - ex * detail::erf_kernel<batch_type>::erfc3(x);
+            batch_type z = fnma(ex, detail::erf_kernel<batch_type>::erfc3(x), batch_type(1.));
             z = select(self < batch_type(0.), -z, z);
 #ifndef XSIMD_NO_INFINITIES
             z = select(xsimd::isinf(self), sign(self), z);
@@ -548,7 +548,7 @@ namespace xsimd
             batch_type r1(0.);
             if (any(test1))
             {
-                r1 = batch_type(1.) - x * detail::erf_kernel<batch_type>::erf1(xx);
+                r1 = fnma(x, detail::erf_kernel<batch_type>::erf1(xx), batch_type(1.));
                 if (all(test1))
                     return select(test0, batch_type(2.) - r1, r1);
             }
@@ -996,10 +996,10 @@ namespace xsimd
                                               0XBF14CE199EAADBB7ULL,
                                               0X3ED0CFCA86E65239ULL,
                                               0XBE8AFDB76E09C32DULL>(hxs);
-                batch_type t = batch_type(3.) - r * batch_type(0.5) * x;
+                batch_type t = fnma(r * batch_type(0.5), x, batch_type(3.));
                 batch_type e = hxs * ((r - t) / (batch_type(6) - x * t));
                 batch_type c = (hi - x) - lo;
-                e = (x * (e - c) - c) - hxs;
+                e = fma(x, e - c, -c) - hxs;
                 using i_type = as_integer_t<batch_type>;
                 i_type ik = to_int(k);
                 batch_type two2mk = ::xsimd::bitwise_cast<double>((constants::maxexponent<batch_type>() - ik) << constants::nmb<batch_type>());
@@ -1825,7 +1825,7 @@ namespace xsimd
             detail::reassociation_barrier(dk, "prevent distributing multiplies through compensated exponent conversion");
             /* correction term ~ log(1+x)-log(u), avoid underflow in c/u */
             batch_type c = select(batch_bool_cast<float>(k >= i_type(2)), batch_type(1.) - (uf - self), self - (uf - batch_type(1.))) / uf;
-            batch_type r = fma(dk, constants::log_2hi<batch_type>(), fma(s, (hfsq + R), dk * constants::log_2lo<batch_type>() + c) - hfsq + f);
+            batch_type r = fma(dk, constants::log_2hi<batch_type>(), fma(s, (hfsq + R), fma(dk, constants::log_2lo<batch_type>(), c)) - hfsq + f);
 #ifdef __FAST_MATH__
             return r;
 #else
@@ -1859,7 +1859,7 @@ namespace xsimd
             batch_type R = t2 + t1;
             batch_type dk = to_float(k);
             detail::reassociation_barrier(dk, "prevent distributing multiplies through compensated exponent conversion");
-            batch_type r = fma(dk, constants::log_2hi<batch_type>(), fma(s, hfsq + R, dk * constants::log_2lo<batch_type>() + c) - hfsq + f);
+            batch_type r = fma(dk, constants::log_2hi<batch_type>(), fma(s, hfsq + R, fma(dk, constants::log_2lo<batch_type>(), c)) - hfsq + f);
 #ifdef __FAST_MATH__
             return r;
 #else

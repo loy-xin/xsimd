@@ -148,7 +148,12 @@ namespace xsimd
             using batch_type = batch<T, A>;
             batch_type x = self - batch_type(1.);
             auto test = x > constants::oneotwoeps<batch_type>();
-            batch_type z = select(test, self, x + sqrt(x + x + x * x));
+            // fma(x, x, x + x) is a single-rounded hardware op that the
+            // compiler cannot further contract, so scalar mirrors of this
+            // kernel (xsimd_scalar_math.hpp) produce bit-identical
+            // radicands on every compiler and contraction mode.
+            batch_type rad = fma(x, x, x + x);
+            batch_type z = select(test, self, x + sqrt(rad));
             batch_type l1pz = log1p(z);
             return select(test, l1pz + constants::log_2<batch_type>(), l1pz);
         }
@@ -551,7 +556,7 @@ namespace xsimd
                                               0x3e927e4f8e06d9a5ull,
                                               0xbe21eea7c1e514d4ull,
                                               0x3da8ff831ad9b219ull>(z);
-                return batch_type(1.) - y * z;
+                return fnma(y, z, batch_type(1.));
             }
 
             template <class A>

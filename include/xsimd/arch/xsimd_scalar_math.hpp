@@ -109,6 +109,7 @@ namespace xsimd
             }
 #endif
 
+
             template <class T>
             XSIMD_INLINE T sign_bit_of(T x) noexcept
             {
@@ -301,6 +302,21 @@ namespace xsimd
 #endif
                 }
             }
+
+            // Typed FMA-based sign variants, sharing the same backend and
+            // rounding guarantees as fma_scalar above.
+            template <class T>
+            XSIMD_INLINE T fms_scalar(T a, T b, T c) noexcept
+            {
+                return fma_scalar(a, b, -c);
+            }
+
+            template <class T>
+            XSIMD_INLINE T fnma_scalar(T a, T b, T c) noexcept
+            {
+                return fma_scalar(-a, b, c);
+            }
+
             template <class T>
             XSIMD_INLINE T horner_scalar(const T&) noexcept
             {
@@ -354,7 +370,9 @@ namespace xsimd
                 as_unsigned_integer_t<T> bits = (as_unsigned_integer_t<T>(xsimd::constants::maxexponent<T>() + xsimd::constants::nmb<T>())
                     << xsimd::constants::nmb<T>()) + (as_unsigned_integer_t<T>(1) << (xsimd::constants::nmb<T>() - 1));
                 T t2n = bit_cast<T>(bits); // 1.5 * 2^nmb
-                return (v + t2n) - t2n;
+                // round_to_precision blocks -ffast-math reassociation of the
+                // magic-number add/sub pair, which would return v unchanged.
+                return detail::round_to_precision(v + t2n) - t2n;
             }
 
             // Mirror of kernel::detail::quadrant.
@@ -502,7 +520,7 @@ namespace xsimd
                                          0x3e927e4f8e06d9a5ull,
                                          0xbe21eea7c1e514d4ull,
                                          0x3da8ff831ad9b219ull>(z);
-                return 1. - y * z;
+                return detail::fnma_scalar(y, z, 1.);
             }
 
             XSIMD_INLINE double sin_eval_scalar(double z, double x) noexcept
@@ -717,7 +735,10 @@ namespace xsimd
                 // signs of the bounded argument, where the ulp is exactly 1,
                 // so the add rounds to the nearest even integer.
                 const float t2n = 12582912.0f;
-                float k = (kf + t2n) - t2n;
+                // round_to_precision inserts a volatile store/load barrier
+                // so -ffast-math cannot reassociate (kf + t2n) - t2n into kf,
+                // which would break the round-to-nearest-even reduction.
+                float k = detail::round_to_precision(kf + t2n) - t2n;
                 x = fma_scalar(-k, xsimd::constants::log_2hi<float>(), a);
                 x = fma_scalar(-k, xsimd::constants::log_2lo<float>(), x);
                 return k;
@@ -735,7 +756,9 @@ namespace xsimd
                 // signs of the bounded argument, where the ulp is exactly 1,
                 // so the add rounds to the nearest even integer. Built by
                 // bit pattern (libm-free, MSVC has no constexpr bit_cast).
-                double k = (kf + 6755399441055744.0) - 6755399441055744.0;
+                // round_to_precision inserts a volatile store/load barrier
+                // so -ffast-math cannot reassociate the add/sub pair into kf.
+                double k = detail::round_to_precision(kf + 6755399441055744.0) - 6755399441055744.0;
                 hi = fma_scalar(-k, xsimd::constants::log_2hi<double>(), a);
                 lo = k * xsimd::constants::log_2lo<double>();
                 x = hi - lo;
@@ -945,18 +968,6 @@ namespace xsimd
             }
 
             template <class T>
-            XSIMD_INLINE T fms_scalar(T a, T b, T c) noexcept
-            {
-                return fma_scalar(a, b, -c);
-            }
-
-            template <class T>
-            XSIMD_INLINE T fnma_scalar(T a, T b, T c) noexcept
-            {
-                return fma_scalar(-a, b, c);
-            }
-
-            template <class T>
             XSIMD_INLINE T averagef_scalar(T x1, T x2) noexcept
             {
                 return fma_scalar(x1, T(0.5), x2 * T(0.5));
@@ -1159,13 +1170,18 @@ namespace xsimd
         }
 
         // ---------------- acosh ----------------
+        // Mirrors the batch kernel: the radicand is computed with a single
+        // fma (single rounding), which is contraction-invariant, so the
+        // scalar and batch results are bit-identical on every compiler
+        // and contraction mode.
         XSIMD_INLINE float acosh(float self) noexcept
         {
             using constants::log_2;
             using constants::oneotwoeps;
             float x = self - 1.f;
             bool test = x > oneotwoeps<float>();
-            float z = test ? self : x + detail::sqrt_scalar(x + x + x * x);
+            float rad = detail::fma_scalar(x, x, x + x);
+            float z = test ? self : x + detail::sqrt_scalar(rad);
             float l1pz = log1p(z);
             return test ? l1pz + log_2<float>() : l1pz;
         }
@@ -1176,7 +1192,8 @@ namespace xsimd
             using constants::oneotwoeps;
             double x = self - 1.;
             bool test = x > oneotwoeps<double>();
-            double z = test ? self : x + detail::sqrt_scalar(x + x + x * x);
+            double rad = detail::fma_scalar(x, x, x + x);
+            double z = test ? self : x + detail::sqrt_scalar(rad);
             double l1pz = log1p(z);
             return test ? l1pz + log_2<double>() : l1pz;
         }
@@ -1231,7 +1248,9 @@ namespace xsimd
             // round-to-nearest-even, replacing nearbyint_scalar.
             float kf = self;
             const float t2n = 12582912.0f; // 1.5 * 2^23
-            float k = (kf + t2n) - t2n;
+            // round_to_precision blocks -ffast-math reassociation of the
+            // magic-number add/sub pair (see exp_reduce).
+            float k = detail::round_to_precision(self + t2n) - t2n;
             float x = self - k;
             float y = detail::horner_scalar<float,
                                             0x3e75fdf1, 0x3d6356eb,
@@ -1256,7 +1275,9 @@ namespace xsimd
             // exactly, without the sign handling / branches of
             // nearbyint_scalar. Built by bit pattern (libm-free, MSVC has no
             // constexpr bit_cast).
-            double k = (self + 6755399441055744.0) - 6755399441055744.0;
+            // round_to_precision blocks -ffast-math reassociation of the
+            // magic-number add/sub pair (see exp_reduce).
+            double k = detail::round_to_precision(self + 6755399441055744.0) - 6755399441055744.0;
             double x = (self - k) * log_2<double>();
             double t = x * x;
             double c = detail::fnma_scalar(t,
@@ -1322,7 +1343,9 @@ namespace xsimd
             // nearbyint_scalar. Built by bit pattern (libm-free, MSVC has no
             // constexpr bit_cast).
             double kf = invlog_2<double>() * self;
-            double k = (kf + 6755399441055744.0) - 6755399441055744.0;
+            // round_to_precision blocks -ffast-math reassociation of the
+            // magic-number add/sub pair (see exp_reduce).
+            double k = detail::round_to_precision(kf + 6755399441055744.0) - 6755399441055744.0;
             double hi = detail::fnma_scalar(k, log_2hi<double>(), self);
             double lo = k * log_2lo<double>();
             double x = hi - lo;
@@ -1334,10 +1357,10 @@ namespace xsimd
                                              0XBF14CE199EAADBB7ULL,
                                              0X3ED0CFCA86E65239ULL,
                                              0XBE8AFDB76E09C32DULL>(hxs);
-            double t = 3. - r * 0.5 * x;
+            double t = detail::fnma_scalar(r * 0.5, x, 3.);
             double e = hxs * ((r - t) / (6. - x * t));
             double c = (hi - x) - lo;
-            e = (x * (e - c) - c) - hxs;
+            e = detail::fma_scalar(x, e - c, -c) - hxs;
             int64_t ik = static_cast<int64_t>(k);
             uint64_t bits_two2mk = static_cast<uint64_t>(maxexponent<double>() - ik) << nmb<double>();
             double two2mk = bit_cast<double>(bits_two2mk);
@@ -1376,7 +1399,8 @@ namespace xsimd
             /* correction term ~ log(1+x)-log(u), avoid underflow in c/u */
             float c = (k >= 2 ? 1.f - (uf - self) : self - (uf - 1.f)) / uf;
             float r = detail::fma_scalar(dk, log_2hi<float>(),
-                                         detail::fma_scalar(s, (hfsq + R), dk * log_2lo<float>() + c) - hfsq + f);
+                                         detail::fma_scalar(s, (hfsq + R),
+                                                            detail::fma_scalar(dk, log_2lo<float>(), c)) - hfsq + f);
 #if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_SKIP_SPECIALS)
             return r;
 #else
@@ -1413,7 +1437,8 @@ namespace xsimd
             double dk = static_cast<double>(k);
             detail::scalar_reassociation_barrier(dk);
             double r = detail::fma_scalar(dk, log_2hi<double>(),
-                                          detail::fma_scalar(s, hfsq + R, dk * log_2lo<double>() + c) - hfsq + f);
+                                          detail::fma_scalar(s, hfsq + R,
+                                                             detail::fma_scalar(dk, log_2lo<double>(), c)) - hfsq + f);
 #if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_SKIP_SPECIALS)
             return r;
 #else
@@ -1746,7 +1771,7 @@ namespace xsimd
             T m = bit_cast<T>(ib); // in [0.5, 1)
             // polynomial on [0.5, 1)
             T r;
-            if (std::is_same<T, float>::value)
+            if (std::is_same_v<T, float>)
             {
                 r = detail::horner_scalar<float,
                                           0x3ece0609,
@@ -2193,7 +2218,8 @@ namespace xsimd
                 return self * detail::erf1_float(x * x);
             float z = x / (1.f + x);
             z -= 0.4f;
-            float r2 = 1.f - exp(-x * x) * detail::erfc2_float(z);
+            // explicit fma contraction-invariant chain, mirrors the batch kernel
+            float r2 = detail::fnma_scalar(exp(-x * x), detail::erfc2_float(z), 1.f);
             r2 = self < 0.f ? -r2 : r2;
 #ifndef XSIMD_NO_INFINITIES
             if (self == detail::inf_scalar(float()) || self == -detail::inf_scalar(float()))
@@ -2214,10 +2240,10 @@ namespace xsimd
             double ex = exp(-xx);
             if (test2)
             {
-                double z = 1. - ex * detail::erfc2_double(x);
+                double z = detail::fnma_scalar(ex, detail::erfc2_double(x), 1.);
                 return self < 0. ? -z : z;
             }
-            double z = 1. - ex * detail::erfc3_double(x);
+            double z = detail::fnma_scalar(ex, detail::erfc3_double(x), 1.);
             z = self < 0. ? -z : z;
 #ifndef XSIMD_NO_INFINITIES
             if (self == detail::inf_scalar(double()) || self == -detail::inf_scalar(double()))
@@ -2258,7 +2284,7 @@ namespace xsimd
             double r1 = 0.;
             if (test1)
             {
-                r1 = 1. - x * detail::erf1_double(xx);
+                r1 = detail::fnma_scalar(x, detail::erf1_double(xx), 1.);
                 return test0 ? 2. - r1 : r1;
             }
             bool test2 = x < lim2;

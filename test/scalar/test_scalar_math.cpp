@@ -328,6 +328,9 @@ TEST_SUITE("ScalarPredicates")
             }
         };
 
+        // 32-bit NEON (armv7) has no batch<double> in the default arch; the
+        // double comparisons only run where a double batch exists.
+#if !(XSIMD_WITH_NEON && !XSIMD_WITH_NEON64)
         test_double([](auto v) { return xsimd::exp(v); }, -80., 80., "exp");
         test_double([](auto v) { return xsimd::exp2(v); }, -1020., 1020., "exp2");
         test_double([](auto v) { return xsimd::expm1(v); }, -80., 80., "expm1");
@@ -352,6 +355,7 @@ TEST_SUITE("ScalarPredicates")
         test_double([](auto v) { return xsimd::atanh(v); }, -0.99, 0.99, "atanh");
         test_double([](auto v) { return xsimd::erf(v); }, -6., 6., "erf");
         test_double([](auto v) { return xsimd::erfc(v); }, -6., 6., "erfc");
+#endif
     }
 
     TEST_CASE("Classify")

@@ -403,7 +403,9 @@ struct batch_test
                 // Cast to unsigned before multiplying: signed overflow is UB,
                 // but unsigned wraparound is well-defined and the low N bits
                 // of the product are bit-identical for both interpretations.
-                lo_expected[i] = static_cast<value_type>(static_cast<UT>(a[i]) * static_cast<UT>(b[i]));
+                // Multiply in 64-bit width: 8/16-bit operands would promote
+                // to int and vmax*vmax overflows a signed int (UB).
+                lo_expected[i] = static_cast<value_type>(static_cast<uint64_t>(static_cast<UT>(a[i])) * static_cast<uint64_t>(static_cast<UT>(b[i])));
                 hi_expected[i] = mulhi_reference(a[i], b[i]);
             }
 
