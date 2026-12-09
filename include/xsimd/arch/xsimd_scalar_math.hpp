@@ -2478,25 +2478,67 @@ namespace xsimd
                 return resg;
             }
 
-            // complex asin mirroring the batch common kernel
+            // complex asin mirroring the batch Kahan kernel (xsimd_common_trigo.hpp asin_kernel)
+            // For z = x + iy, returns Re sqrt(1 - z^2) as the real part and |Im asin(z)| as the imaginary part.
+            // With p = sqrt(1 + z) and q = sqrt(1 - z):
+            //   Re sqrt(1 - z^2) = Re(q * p),  |Im asin(z)| = asinh(Im(conj(q) p))
+            // from W. Kahan, "Branch Cuts for Complex Elementary Functions, or Much Ado About Nothing's Sign Bit",
+            // in The State of the Art in Numerical Analysis, A. Iserles and M. J. D. Powell (eds.), 1987, pp. 165-211.
+            template <class T>
+            XSIMD_INLINE std::complex<T> asin_kernel_scalar(const std::complex<T>& z) noexcept
+            {
+                T x = abs_scalar(z.real());
+                T y = abs_scalar(z.imag());
+                T hy = T(0.5) * y; // y / 2
+                T xm1 = x - T(1.); // x - 1
+                T xp1 = x + T(1.); // x + 1
+
+                // p = sqrt(1 + z) = a + bi, and q = sqrt(1 - z) with a bigger part c and a smaller part d:
+                //   a = sqrt(((1 + x) + sqrt((1 + x)^2 + y^2)) / 2),  b = y / (2a)
+                //   c = sqrt((sqrt((1 - x)^2 + y^2) + |1 - x|) / 2),  d = y / (2c)
+                // 1 + x >= 1, so nothing cancels in a and a >= 1. Using |1 - x| instead of 1 - x adds two
+                // non-negative terms, so nothing cancels in c. For x <= 1, q = c - di (c is the real part); for x > 1,
+                // c and d swap places: q = d - ci.
+                // s = sqrt((1 - x)^2 + y^2). At x = 1 it is y, taken directly: hypot squares y, and y^2 underflows
+                // for tiny y.
+                T s = (xm1 == T(0.)) ? y : hypot_scalar(xm1, y);
+                T a = sqrt_scalar(T(0.5) * (hypot_scalar(xp1, y) + xp1));
+                T b = hy / a;
+                T c = sqrt_scalar(T(0.5) * (s + abs_scalar(xm1)));
+                T d = hy / std::max(c, xsimd::constants::smallestposval<T>()); // c is 0 at z = +-1
+                bool inside = x <= T(1.);
+
+                // Re sqrt(1 - z^2) = Re(q * p).
+                //   x <= 1: (c - di)(a + bi) has real part ac + bd.  x > 1: (d - ci)(a + bi) has real part ad + bc.
+                T re = inside ? fma_scalar(a, c, b * d) : fma_scalar(a, d, b * c);
+
+                // |Im asin(z)| = asinh(Im(conj(q) p)).
+                //   x <= 1: (c + di)(a + bi) has imaginary part ad + bc.  x > 1: (d + ci)(a + bi) has imaginary part ac + bd.
+                T sh = inside ? fma_scalar(a, d, b * c) : fma_scalar(a, c, b * d);
+                T v = asinh(sh);
+
+                // For huge x or y, (1 +- x)^2 + y^2 overflows. There Re sqrt(1 - z^2) = y and
+                // |Im asin(z)| = log(2 sqrt(x^2 + y^2)) up to rounding, as in T. E. Hull, T. F. Fairgrieve and
+                // P. T. P. Tang, "Implementing the Complex Arcsine and Arccosine Functions Using Exception Handling",
+                // ACM Trans. Math. Software 23(3), 1997, pp. 299-335.
+                bool y_larger = x < y;
+                T m = y_larger ? y : x; // max(|x|, |y|)
+                bool huge = m >= xsimd::constants::oneotwoeps<T>();
+                if (huge)
+                {
+                    T r = y_larger ? x / y : y / x; // min(|x|, |y|) / max(|x|, |y|)
+                    re = y; // Re sqrt(1 - z^2) = |y|
+                    // log(2 sqrt(x^2 + y^2)) = log(m) + log(2) + log(1 + r^2) / 2
+                    v = xsimd::scalar::log(m) + xsimd::constants::log_2<T>() + T(0.5) * log1p(r * r);
+                }
+                return std::complex<T>(re, v);
+            }
+
             template <class T>
             XSIMD_INLINE std::complex<T> asin_complex_impl(const std::complex<T>& z) noexcept
             {
-                T x = z.real();
-                T y = z.imag();
-
-                std::complex<T> ct(-y, x);
-                std::complex<T> zz(T(1.) - (x - y) * (x + y), -2 * x * y);
-                zz = xsimd::scalar::log(ct + sqrt_complex_impl(zz));
-                std::complex<T> resg(zz.imag(), -zz.real());
-
-                if (y == T(0.))
-                {
-                    if (abs_scalar(x) > T(1.))
-                        return std::complex<T>(xsimd::constants::pio2<T>(), T(0.));
-                    return std::complex<T>(xsimd::scalar::asin(x), T(0.));
-                }
-                return resg;
+                std::complex<T> w = detail::asin_kernel_scalar(z); // (Re sqrt(1 - z^2), |Im asin(z)|)
+                return std::complex<T>(atan2(z.real(), w.real()), copysign(w.imag(), z.imag()));
             }
 
             // complex atan mirroring the batch common kernel
@@ -2643,7 +2685,8 @@ namespace xsimd
             T rem1 = xsimd::scalar::expm1(val.real());
             T re = rem1 + T(1.);
             T si = xsimd::scalar::sin(val.imag() * T(0.5));
-            return std::complex<T>(rem1 - T(2.) * re * si * si, re * isin);
+            // fms single-rounds rem1 - 2*re*si*si, matching the batch kernel
+            return std::complex<T>(detail::fms_scalar(T(2.) * re, si * si, rem1), re * isin);
         }
 
         // log(z) = log|z| + i*arg(z)
@@ -2707,8 +2750,9 @@ namespace xsimd
         template <class T>
         XSIMD_INLINE std::complex<T> acos(const std::complex<T>& v) noexcept
         {
-            std::complex<T> tmp = detail::asin_complex_impl(v);
-            return std::complex<T>(xsimd::constants::pio2<T>() - tmp.real(), -tmp.imag());
+            // mirror of the batch complex acos kernel
+            std::complex<T> w = detail::asin_kernel_scalar(v); // (Re sqrt(1 - z^2), |Im asin(z)|)
+            return std::complex<T>(atan2(w.real(), v.real()), copysign(w.imag(), -v.imag()));
         }
 
         template <class T>
@@ -2720,6 +2764,7 @@ namespace xsimd
         template <class T>
         XSIMD_INLINE std::complex<T> asinh(const std::complex<T>& v) noexcept
         {
+            // mirror of the batch complex asinh kernel
             std::complex<T> w = detail::asin_complex_impl(std::complex<T>(-v.imag(), v.real()));
             return std::complex<T>(w.imag(), -w.real());
         }
@@ -2727,9 +2772,9 @@ namespace xsimd
         template <class T>
         XSIMD_INLINE std::complex<T> acosh(const std::complex<T>& v) noexcept
         {
-            std::complex<T> w = detail::asin_complex_impl(v);
-            std::complex<T> ac(xsimd::constants::pio2<T>() - w.real(), -w.imag());
-            return std::complex<T>(-ac.imag(), ac.real());
+            // mirror of the batch complex acosh kernel
+            std::complex<T> w = acos(v);
+            return std::complex<T>(abs_scalar(w.imag()), copysign(w.real(), v.imag()));
         }
 
         template <class T>

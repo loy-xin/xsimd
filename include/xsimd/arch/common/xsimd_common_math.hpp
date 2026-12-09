@@ -1031,7 +1031,8 @@ namespace xsimd
             real_batch rem1 = expm1(z.real());
             real_batch re = rem1 + 1.;
             real_batch si = sin(z.imag() * 0.5);
-            return { rem1 - 2. * re * si * si, re * isin };
+            // fms single-rounds rem1 - 2*re*si*si, matching the scalar kernel
+            return { fms(real_batch(2.) * re, si * si, rem1), re * isin };
         }
 
         // polar

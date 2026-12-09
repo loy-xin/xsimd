@@ -932,7 +932,8 @@ namespace xsimd
         T rem1 = xsimd::expm1(val.real());
         T re = rem1 + T(1.);
         T si = xsimd::sin(val.imag() * T(0.5));
-        return C(rem1 - T(2.) * re * si * si, re * isin);
+        // fms single-rounds rem1 - 2*re*si*si, matching the batch kernel
+        return C(xsimd::scalar::fms_scalar(T(2.) * re, si * si, rem1), re * isin);
     }
 #endif
 
