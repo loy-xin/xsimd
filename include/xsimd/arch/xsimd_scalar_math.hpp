@@ -397,7 +397,7 @@ namespace xsimd
 #if defined(_MSC_VER)
             inline __declspec(noinline)
 #else
-            __attribute__((noinline))
+            inline __attribute__((noinline))
 #endif
             T trigo_reduce_cold(T x, T& xr) noexcept
             {
@@ -1364,8 +1364,12 @@ namespace xsimd
             int64_t ik = static_cast<int64_t>(k);
             uint64_t bits_two2mk = static_cast<uint64_t>(maxexponent<double>() - ik) << nmb<double>();
             double two2mk = bit_cast<double>(bits_two2mk);
-            double ct1 = 1. - two2mk - (e - x);
-            double ct2 = 1. + (x - (e + two2mk));
+            // round_to_precision pins the subtraction order of the two
+            // reconstruction branches; -ffast-math otherwise merges them
+            // into a single (1 + x) - two2mk - e sequence whose rounding
+            // differs by 1 ulp from ct1 on the k < 20 path.
+            double ct1 = detail::round_to_precision(1. - two2mk) - (e - x);
+            double ct2 = detail::round_to_precision(1. + (x - (e + two2mk)));
             double y = k < 20. ? ct1 : ct2;
             y = detail::ldexp_scalar(y, ik);
 #ifndef __FAST_MATH__

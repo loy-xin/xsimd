@@ -108,12 +108,16 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU"
             -nodefaultlibs -no-pie)
     endif()
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        # Ask the driver where its libc++ is: -print-file-name echoes the
-        # argument back verbatim when the library is not installed, which
-        # is how we detect a libstdc++-flavoured clang.
-        execute_process(COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libc++.a
-            OUTPUT_VARIABLE _clang_libcpp OUTPUT_STRIP_TRAILING_WHITESPACE)
-        if (NOT (_clang_libcpp STREQUAL "libc++.a" OR _clang_libcpp STREQUAL ""))
+        # Ask the driver which C++ standard library it compiles against:
+        # preprocessor macros are authoritative. -print-file-name merely
+        # reports where libc++.a would be installed and echoes the
+        # argument back when it is not, which misclassifies a clang that
+        # uses libstdc++ headers on a system where libc++ is also
+        # installed (e.g. Ubuntu).
+        execute_process(
+            COMMAND bash -c "echo '#include <vector>' | ${CMAKE_CXX_COMPILER} -E -dM -x c++ - 2>/dev/null | grep -q _LIBCPP_VERSION && echo libcpp || echo libstdcpp"
+            OUTPUT_VARIABLE _clang_stdlib OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if (_clang_stdlib STREQUAL "libcpp")
             # libc++ flavour
             target_link_libraries(test_xsimd_scalar_batch PRIVATE
                 "-Wl,--start-group"
