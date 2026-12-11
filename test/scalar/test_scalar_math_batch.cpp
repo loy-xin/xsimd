@@ -357,8 +357,7 @@ namespace
             {                                                                   \
                 std::complex<float> z(static_cast<float>(re),                   \
                                       static_cast<float>(im));                  \
-                CAPTURE(re);                                                    \
-                CAPTURE(im);                                                    \
+                INFO(re << " , " << im);                                   \
                 CHECK(matches(xsimd::scalar::Func(z),                           \
                               xsimd::Func(xsimd::batch<std::complex<float>>(z)) \
                                   .get(0)));                                    \
@@ -372,8 +371,7 @@ namespace
             for (double im : ImArray)                                           \
             {                                                                   \
                 std::complex<double> z(re, im);                                 \
-                CAPTURE(re);                                                    \
-                CAPTURE(im);                                                    \
+                INFO(re << " , " << im);                                   \
                 CHECK(matches(xsimd::scalar::Func(z),                           \
                               xsimd::Func(xsimd::batch<std::complex<double>>(   \
                                               z))                               \
@@ -384,8 +382,7 @@ namespace
             {                                                                   \
                 std::complex<float> z(static_cast<float>(re),                   \
                                       static_cast<float>(im));                  \
-                CAPTURE(re);                                                    \
-                CAPTURE(im);                                                    \
+                INFO(re << " , " << im);                                   \
                 CHECK(matches(xsimd::scalar::Func(z),                           \
                               xsimd::Func(xsimd::batch<std::complex<float>>(z)) \
                                   .get(0)));                                    \

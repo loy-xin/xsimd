@@ -21,6 +21,7 @@
 #include "./xsimd_common_fwd.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cassert>
 #include <complex>
@@ -1162,21 +1163,20 @@ namespace xsimd
         }
 #endif
 
+        // Exact IEEE division, lane by lane: the previous Newton-Raphson
+        // estimate (vrecpe + vrecps) was both an approximation (breaking
+        // cross-architecture bit consistency) and mutually recursive with
+        // reciprocal(). aarch64 uses the precise vdivq_f32 specialization
+        // in xsimd_neon64.hpp; armv7 has no such intrinsic.
         template <class A>
         XSIMD_INLINE batch<float, A> div(batch<float, A> const& lhs, batch<float, A> const& rhs, requires_arch<neon>) noexcept
         {
-            // from stackoverflow & https://projectne10.github.io/Ne10/doc/NE10__divc_8neon_8c_source.html
-            // get an initial estimate of 1/b.
-            float32x4_t rcp = reciprocal(rhs);
-
-            // use a couple Newton-Raphson steps to refine the estimate.  Depending on your
-            // application's accuracy requirements, you may be able to get away with only
-            // one refinement (instead of the two used here).  Be sure to test!
-            rcp = vmulq_f32(vrecpsq_f32(rhs, rcp), rcp);
-            rcp = vmulq_f32(vrecpsq_f32(rhs, rcp), rcp);
-
-            // and finally, compute a / b = a * (1 / b)
-            return vmulq_f32(lhs, rcp);
+            alignas(batch<float, A>) float l[4], r[4], o[4];
+            lhs.store(l);
+            rhs.store(r);
+            for (int i = 0; i < 4; ++i)
+                o[i] = l[i] / r[i];
+            return batch<float, A>::load(o);
         }
 
         /******
@@ -1823,12 +1823,14 @@ namespace xsimd
         template <class A>
         XSIMD_INLINE batch<float, A> sqrt(batch<float, A> const& arg, requires_arch<neon>) noexcept
         {
-            batch<float, A> sqrt_reciprocal = vrsqrteq_f32(arg);
-            // one iter
-            sqrt_reciprocal = sqrt_reciprocal * batch<float, A>(vrsqrtsq_f32(arg * sqrt_reciprocal, sqrt_reciprocal));
-            batch<float, A> sqrt_approx = arg * sqrt_reciprocal * batch<float, A>(vrsqrtsq_f32(arg * sqrt_reciprocal, sqrt_reciprocal));
-            batch<float, A> zero(0.f);
-            return select(arg == zero, zero, sqrt_approx);
+            // Exact libm sqrt, lane by lane: the previous vrsqrte-based
+            // estimate was an approximation (breaking cross-architecture
+            // bit consistency). aarch64 uses vsqrtq_f32.
+            alignas(batch<float, A>) float v[4], o[4];
+            arg.store(v);
+            for (int i = 0; i < 4; ++i)
+                o[i] = std::sqrt(v[i]);
+            return batch<float, A>::load(o);
         }
 
         // rsqrt: exact 1/sqrt (see sse2), replacing the vrsqrte
