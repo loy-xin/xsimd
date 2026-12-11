@@ -12,8 +12,8 @@
 #ifndef XSIMD_COMMON_MATH_HPP
 #define XSIMD_COMMON_MATH_HPP
 
-#include "../xsimd_scalar.hpp"
 #include "../xsimd_cbrt_kernel.hpp"
+#include "../xsimd_scalar.hpp"
 #include "./xsimd_common_details.hpp"
 #include "./xsimd_common_memory.hpp"
 #include "./xsimd_common_trigo.hpp"

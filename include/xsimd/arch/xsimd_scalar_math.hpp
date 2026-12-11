@@ -29,8 +29,8 @@
 //    batch implementations; the large-argument trigonometric reduction
 //    calls the scalar fdlibm __ieee754_rem_pio2 which is also libm-free.
 
-#include "xsimd_constants.hpp"
 #include "xsimd_cbrt_kernel.hpp"
+#include "xsimd_constants.hpp"
 
 #include "../config/xsimd_macros.hpp"
 #include "../math/xsimd_rem_pio2.hpp"

@@ -99,7 +99,7 @@ namespace xsimd
         // uint32_t whose bit pattern is reinterpreted via memcpy.
         XSIMD_INLINE float cbrtf_scalar(float x) noexcept
         {
-            double_t r, T;
+            double r, T;
             float uf = x;
             uint32_t hx = ::xsimd::detail::cbrt_asuint(uf) & 0x7fffffff;
 
@@ -128,14 +128,14 @@ namespace xsimd
              * without causing overflow or underflow.
              */
             r = T * T * T;
-            T = T * ((double_t)x + x + r) / (x + r + r);
+            T = T * ((double)x + x + r) / (x + r + r);
 
             /*
              * Second step Newton iteration to 47 bits.  In double precision for
              * efficiency and accuracy.
              */
             r = T * T * T;
-            T = T * ((double_t)x + x + r) / (x + r + r);
+            T = T * ((double)x + x + r) / (x + r + r);
 
             /* rounding to 24 bits is perfect in round-to-nearest mode */
             return (float)T;
@@ -148,7 +148,7 @@ namespace xsimd
         // uint64_t whose bit pattern is reinterpreted via memcpy.
         XSIMD_INLINE double cbrt_scalar(double x) noexcept
         {
-            double_t r, s, t, w;
+            double r, s, t, w;
             double uf = x;
             uint32_t hx = (uint32_t)(::xsimd::detail::cbrt_asuint64(uf) >> 32) & 0x7fffffff;
 
