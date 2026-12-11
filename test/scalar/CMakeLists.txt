@@ -201,7 +201,12 @@ xsimd_get_target(XSIMD_SCALAR_HOST_ARCH)
 if(XSIMD_SCALAR_HOST_ARCH STREQUAL "x86_64" OR XSIMD_SCALAR_HOST_ARCH STREQUAL "x86_32")
     set(XSIMD_SCALAR_ARCHES avx2 avx512f)
 elseif(XSIMD_SCALAR_HOST_ARCH STREQUAL "arm64")
-    set(XSIMD_SCALAR_ARCHES neon sve)
+    if(APPLE)
+        # Apple silicon CPUs (and Apple clang) have no SVE: native-only.
+        set(XSIMD_SCALAR_ARCHES neon)
+    else()
+        set(XSIMD_SCALAR_ARCHES neon sve)
+    endif()
 else()
     set(XSIMD_SCALAR_ARCHES "") # "default" handled below
 endif()
