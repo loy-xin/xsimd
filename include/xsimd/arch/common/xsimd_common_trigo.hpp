@@ -632,30 +632,14 @@ namespace xsimd
                         xr = x;
                         return B(0.);
                     }
-                    else if (all(x <= constants::pio2<B>()))
-                    {
-                        auto test = x > constants::pio4<B>();
-                        xr = x - constants::pio2_1<B>();
-                        detail::reassociation_barrier(xr, "ordered pio2 subtraction");
-                        xr -= constants::pio2_2<B>();
-                        detail::reassociation_barrier(xr, "ordered pio2 subtraction");
-                        xr -= constants::pio2_3<B>();
-                        detail::reassociation_barrier(xr, "ordered pio2 subtraction");
-                        xr = select(test, xr, x);
-                        return select(test, B(1.), B(0.));
-                    }
-                    else if (all(x <= constants::twentypi<B>()))
-                    {
-                        B xi = nearbyint(x * constants::twoopi<B>());
-                        detail::reassociation_barrier(xi, "preserve quadrant selection");
-                        xr = fnma(xi, constants::pio2_1<B>(), x);
-                        detail::reassociation_barrier(xr, "compensated range reduction");
-                        xr -= xi * constants::pio2_2<B>();
-                        detail::reassociation_barrier(xr, "compensated range reduction");
-                        xr -= xi * constants::pio2_3<B>();
-                        detail::reassociation_barrier(xr, "compensated range reduction");
-                        return quadrant(xi);
-                    }
+                    // (pio4, mediumpi] uses a single compensated Cody-Waite
+                    // reduction for the whole range (DESIGN_SPEC.md 1.3,
+                    // batch lane independence): the former non-compensated
+                    // pio2 / twentypi layers produced ulp-level differences
+                    // near n*pi/2 depending on which siblings shared the
+                    // batch. The compensated path degrades bit-exactly to
+                    // xr = x when fn = 0, so lanes <= pio4 in a mixed batch
+                    // are unaffected.
                     else if (all(x <= constants::mediumpi<B>()))
                     {
                         B fn = nearbyint(x * constants::twoopi<B>());
@@ -724,6 +708,7 @@ namespace xsimd
             };
 
         }
+
         template <class A, class T>
         XSIMD_INLINE batch<T, A> cos(batch<T, A> const& self, requires_arch<common>) noexcept
         {
@@ -781,6 +766,8 @@ namespace xsimd
         // sin
         namespace detail
         {
+            // Generic Tag-based sin (kept for trigo_pi_tag callers, e.g.
+            // the tgamma kernel in xsimd_common_math.hpp).
             template <class A, class T, class Tag = trigo_radian_tag>
             XSIMD_INLINE batch<T, A> sin(batch<T, A> const& self, Tag = Tag()) noexcept
             {

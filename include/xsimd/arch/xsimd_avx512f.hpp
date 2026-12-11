@@ -1967,12 +1967,14 @@ namespace xsimd
         }
 
         // reciprocal
+        // reciprocal: exact 1/x (div) so results are bit-identical across
+        // architectures and with the scalar implementation.
         template <class A>
         XSIMD_INLINE batch<float, A>
         reciprocal(batch<float, A> const& self,
                    kernel::requires_arch<avx512f>) noexcept
         {
-            return _mm512_rcp14_ps(self);
+            return _mm512_div_ps(_mm512_set1_ps(1.f), self);
         }
 
         template <class A>
@@ -1980,7 +1982,7 @@ namespace xsimd
         reciprocal(batch<double, A> const& self,
                    kernel::requires_arch<avx512f>) noexcept
         {
-            return _mm512_rcp14_pd(self);
+            return _mm512_div_pd(_mm512_set1_pd(1.), self);
         }
 
         // reduce_add
@@ -2048,16 +2050,17 @@ namespace xsimd
             }
         }
 
-        // rsqrt
+        // rsqrt: exact 1/sqrt (see sse2), replacing the rsqrt14
+        // approximation so results match avx2/sse2 bit for bit.
         template <class A>
         XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& val, requires_arch<avx512f>) noexcept
         {
-            return _mm512_rsqrt14_ps(val);
+            return _mm512_div_ps(_mm512_set1_ps(1.f), _mm512_sqrt_ps(val));
         }
         template <class A>
         XSIMD_INLINE batch<double, A> rsqrt(batch<double, A> const& val, requires_arch<avx512f>) noexcept
         {
-            return _mm512_rsqrt14_pd(val);
+            return _mm512_div_pd(_mm512_set1_pd(1.), _mm512_sqrt_pd(val));
         }
 
         // sadd

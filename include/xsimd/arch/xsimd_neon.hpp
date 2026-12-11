@@ -1816,10 +1816,12 @@ namespace xsimd
          * rsqrt *
          ********/
 
+        // rsqrt: exact 1/sqrt (see sse2), replacing the vrsqrte
+        // approximation for cross-architecture bit consistency.
         template <class A>
         XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& arg, requires_arch<neon>) noexcept
         {
-            return vrsqrteq_f32(arg);
+            return batch<float, A>(1.f) / sqrt(arg, neon {});
         }
 
         /********
@@ -1884,12 +1886,14 @@ namespace xsimd
          * reciprocal *
          **************/
 
+        // reciprocal: exact 1/x (div) so results are bit-identical across
+        // architectures and with the scalar implementation.
         template <class A>
         XSIMD_INLINE batch<float, A>
         reciprocal(const batch<float, A>& x,
                    kernel::requires_arch<neon>) noexcept
         {
-            return vrecpeq_f32(x);
+            return batch<float, A>(1.f) / x;
         }
 
         /**********

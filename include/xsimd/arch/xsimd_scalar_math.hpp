@@ -30,6 +30,7 @@
 //    calls the scalar fdlibm __ieee754_rem_pio2 which is also libm-free.
 
 #include "xsimd_constants.hpp"
+#include "xsimd_cbrt_kernel.hpp"
 
 #include "../config/xsimd_macros.hpp"
 #include "../math/xsimd_rem_pio2.hpp"
@@ -37,6 +38,12 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <type_traits>
+
+#ifdef __APPLE__
+#include <AvailabilityMacros.h>
+#endif
 
 // XSIMD_SCALAR_FAST_MATH: performance knob for the scalar math entry
 // points. When defined (or when the compiler is in fast-math mode), the
@@ -46,7 +53,11 @@
 // inputs are unchanged. Tests comparing against the batch kernels must
 // be skipped when this macro is set, because the batch kernels keep
 // their own (compiler-driven) fast-math behavior.
-#if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_FAST_MATH)
+// XSIMD_NO_NANS + XSIMD_NO_INFINITIES are compile-time promises that inputs
+// carry no NaN/Inf (the "normal numbers only" configuration, see the
+// test_scalar_perf *_xsimd_normal_number variants), so the same skipping
+// applies there without fast-math.
+#if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_FAST_MATH) || (defined(XSIMD_NO_NANS) && defined(XSIMD_NO_INFINITIES))
 #define XSIMD_SCALAR_SKIP_SPECIALS
 #endif
 
@@ -70,12 +81,23 @@ namespace xsimd
             // (startup segfaults of fully linked binaries); fall back to a
             // volatile store there, which breaks reassociation just as
             // well by forcing a memory round-trip.
-#if defined(__MINGW32__) && defined(__clang__)
+// NOTE: measured on GCC 12+/x86-64, the empty-asm barrier does NOT stop
+// -ffast-math reassociation of scalar expression trees spanning
+// the barrier (the tree is still contracted/reassociated as a
+// whole), while the volatile round-trip does. The scalar
+// bit-exactness tests require the strong form, so the volatile
+// sink is the primary implementation; the asm form is kept only
+// where the volatile sink is unavailable (none currently).
+#if defined(__MINGW32__) && defined(__clang__) || 1
             template <class T>
             XSIMD_INLINE void scalar_reassociation_barrier(T& x) noexcept
             {
+#if XSIMD_REASSOCIATIVE_MATH
                 volatile T sink = x;
                 x = sink;
+#else
+                (void)x;
+#endif
             }
 #else
             template <class T>
@@ -109,7 +131,6 @@ namespace xsimd
             }
 #endif
 
-
             template <class T>
             XSIMD_INLINE T sign_bit_of(T x) noexcept
             {
@@ -124,6 +145,21 @@ namespace xsimd
             {
                 return bit_cast<T>(bit_cast<as_unsigned_integer_t<T>>(x)
                                    ^ bit_cast<as_unsigned_integer_t<T>>(mask));
+            }
+
+            // The sign-bit mask -0.0 hidden from the optimizer: under
+            // -fno-signed-zeros (part of -ffast-math) -0.0 and 0.0 compare
+            // equal, so the compiler may fold "cond ? -0.0 : 0.0" to one of
+            // them and lose the selection, flipping the result sign. This
+            // mirrors detail::fast_constants::signmask on the batch side.
+            // Other builds return the constant directly, so their code is
+            // unchanged.
+            template <class T>
+            XSIMD_INLINE T fast_signmask_scalar() noexcept
+            {
+                T mask = sign_bit_of(T(-0.0));
+                scalar_reassociation_barrier(mask);
+                return mask;
             }
 
             // Bit-level abs, mirrors kernel::abs for float/double
@@ -165,12 +201,22 @@ namespace xsimd
             // x87 math (-mfpmath=387), so inlined intermediates stay in
             // 80-bit registers and the rounding steps the bit-level
             // helpers below rely on never happen. A volatile store
-            // rounds to T on every ABI.
+            // rounds to T on every ABI. Under -ffast-math the same
+            // round-trip doubles as a reassociation barrier.
+            // On ABIs that already round every intermediate to T
+            // (x86-64 SSE2 and every non-x87 target) in strict mode the
+            // volatile is pure overhead (a mandatory store/load per call
+            // in the hottest kernels), and the compiler cannot
+            // reassociate, so pass the value through unchanged.
             template <class T>
             XSIMD_INLINE T round_to_precision(T v) noexcept
             {
+#if XSIMD_REASSOCIATIVE_MATH || (defined(__i386__) && !defined(__SSE2__)) || (defined(_M_IX86) && !defined(__SSE2__))
                 volatile T sink = v;
                 return sink;
+#else
+                return v;
+#endif
             }
 
             // Mirror of kernel::detail::nearbyintf (bit-level, libm-free).
@@ -365,11 +411,27 @@ namespace xsimd
             XSIMD_INLINE T fast_round_scalar(T v) noexcept
             {
                 as_unsigned_integer_t<T> bits = (as_unsigned_integer_t<T>(xsimd::constants::maxexponent<T>() + xsimd::constants::nmb<T>())
-                    << xsimd::constants::nmb<T>()) + (as_unsigned_integer_t<T>(1) << (xsimd::constants::nmb<T>() - 1));
+                                                 << xsimd::constants::nmb<T>())
+                    + (as_unsigned_integer_t<T>(1) << (xsimd::constants::nmb<T>() - 1));
                 T t2n = bit_cast<T>(bits); // 1.5 * 2^nmb
                 // round_to_precision blocks -ffast-math reassociation of the
                 // magic-number add/sub pair, which would return v unchanged.
                 return detail::round_to_precision(v + t2n) - t2n;
+            }
+
+            // Bit select on the sign-bit mask, mirroring the batch
+            // select + bitofsign/xor form: both operands are computed
+            // and the result is picked bitwise, so the value is exactly
+            // the ternary's, without a branch.
+            // Bitwise select: cond ? a : b without a branch; both
+            // operands are assumed already evaluated by the caller,
+            // mirroring the batch select semantics.
+            template <class T>
+            XSIMD_INLINE T select_scalar(bool cond, T a, T b) noexcept
+            {
+                using u_type = as_unsigned_integer_t<T>;
+                u_type diff = bit_cast<u_type>(a) ^ bit_cast<u_type>(b);
+                return bit_cast<T>(bit_cast<u_type>(b) ^ (cond ? diff : u_type(0)));
             }
 
             // Mirror of kernel::detail::quadrant.
@@ -408,16 +470,20 @@ namespace xsimd
                 {
                     T fn = fast_round_scalar(x * xsimd::constants::twoopi<T>());
                     T r = x - fn * pio2_1;
+                    detail::scalar_reassociation_barrier(r);
                     T w = fn * pio2_1t;
                     T t = r;
                     w = fn * pio2_2;
                     r = t - w;
+                    detail::scalar_reassociation_barrier(r);
                     w = fn * pio2_2t - ((t - r) - w);
                     t = r;
                     w = fn * pio2_3;
                     r = t - w;
+                    detail::scalar_reassociation_barrier(r);
                     w = fn * pio2_3t - ((t - r) - w);
                     xr = r - w;
+                    detail::scalar_reassociation_barrier(xr);
                     return quadrant_scalar(fn);
                 }
 #ifndef XSIMD_SCALAR_SKIP_SPECIALS
@@ -443,32 +509,18 @@ namespace xsimd
             XSIMD_INLINE T trigo_reduce(T x, T& xr) noexcept
             {
                 const T pio4 = xsimd::constants::pio4<T>();
-                const T pio2_1 = xsimd::constants::pio2_1<T>();
-                const T pio2_2 = xsimd::constants::pio2_2<T>();
-                const T pio2_3 = xsimd::constants::pio2_3<T>();
 
                 if (x <= pio4)
                 {
                     xr = x;
                     return T(0);
                 }
-                else if (x <= xsimd::constants::pio2<T>())
-                {
-                    bool test = x > pio4;
-                    xr = x - pio2_1;
-                    xr -= pio2_2;
-                    xr -= pio2_3;
-                    xr = test ? xr : x;
-                    return test ? T(1) : T(0);
-                }
-                else if (x <= xsimd::constants::twentypi<T>())
-                {
-                    T xi = fast_round_scalar(x * xsimd::constants::twoopi<T>());
-                    xr = fma_scalar(-xi, pio2_1, x);
-                    xr -= xi * pio2_2;
-                    xr -= xi * pio2_3;
-                    return quadrant_scalar(xi);
-                }
+                // (pio4, mediumpi] shares the compensated cold-path
+                // reduction (trigo_reduce_cold) so batch and scalar are
+                // bit-identical, and mixed batches are lane-independent
+                // (DESIGN_SPEC.md 1.3). The former pio2 / twentypi layers
+                // were dropped: they differed by ulps from the compensated
+                // path near n*pi/2.
                 return trigo_reduce_cold(x, xr);
             }
 
@@ -559,7 +611,7 @@ namespace xsimd
             T tmp = n >= T(2) ? T(1) : T(0);
             T swap_bit = detail::fma_scalar(T(-2), tmp, n);
             T sign_bit = detail::flip_sign(detail::sign_bit_of(self),
-                                           tmp != T(0) ? detail::sign_bit_of(T(-0.0)) : T(0));
+                                           tmp != T(0) ? detail::fast_signmask_scalar<T>() : T(0));
             T z = xr * xr;
             T se = detail::sin_eval_scalar(z, xr);
             T ce = detail::cos_eval_scalar(z);
@@ -575,7 +627,7 @@ namespace xsimd
             T n = detail::trigo_reduce(x, xr);
             T tmp = n >= T(2) ? T(1) : T(0);
             T swap_bit = detail::fma_scalar(T(-2), tmp, n);
-            T sign_bit = (swap_bit != tmp) ? detail::sign_bit_of(T(-0.0)) : T(0);
+            T sign_bit = (swap_bit != tmp) ? detail::fast_signmask_scalar<T>() : T(0);
             T z = xr * xr;
             T se = detail::sin_eval_scalar(z, xr);
             T ce = detail::cos_eval_scalar(z);
@@ -737,6 +789,7 @@ namespace xsimd
                 // which would break the round-to-nearest-even reduction.
                 float k = detail::round_to_precision(kf + t2n) - t2n;
                 x = fma_scalar(-k, xsimd::constants::log_2hi<float>(), a);
+                detail::scalar_reassociation_barrier(x);
                 x = fma_scalar(-k, xsimd::constants::log_2lo<float>(), x);
                 return k;
             }
@@ -752,8 +805,10 @@ namespace xsimd
                 double kf = xsimd::constants::invlog_2<double>() * a;
                 double k = detail::round_to_precision(kf + 6755399441055744.0) - 6755399441055744.0;
                 hi = fma_scalar(-k, xsimd::constants::log_2hi<double>(), a);
+                detail::scalar_reassociation_barrier(hi);
                 lo = k * xsimd::constants::log_2lo<double>();
                 x = hi - lo;
+                detail::scalar_reassociation_barrier(x);
                 return k;
             }
 
@@ -800,6 +855,11 @@ namespace xsimd
             double hi, lo, x;
             double k = detail::exp_reduce(self, hi, lo, x);
             double c = detail::exp_approx(x);
+            // The finalize expression below is a compensated form whose
+            // rounding depends on the exact evaluation order; keep the
+            // compiler from reassociating it (mirrors the batch kernel,
+            // where the vector ops cannot be folded this way).
+            detail::scalar_reassociation_barrier(c);
             // finalize, mirrors exp_reduction<double, exp_tag>::finalize
             c = 1. - (((lo - (x * c) / (2. - c)) - hi));
             c = self <= xsimd::constants::minlog<double>() ? 0. : detail::ldexp_scalar(c, static_cast<int64_t>(k));
@@ -1120,6 +1180,9 @@ namespace xsimd
         }
 
         // ---------------- asinh ----------------
+        // Branch-free mirror of the batch asinh: both the polynomial and
+        // the log paths are computed, then picked bitwise (see
+        // detail::select_scalar), matching the batch select exactly.
         XSIMD_INLINE float asinh(float self) noexcept
         {
             using constants::log_2;
@@ -1128,21 +1191,16 @@ namespace xsimd
             bool lthalf = x < 0.5f;
             float x2 = x * x;
             float bts = detail::sign_bit_of(self);
-            float z = 0.f;
-            if (lthalf)
-            {
-                z = detail::horner_scalar<float,
-                                          0x3f800000, 0xbe2aa9ad, 0x3d9949b1,
-                                          0xbd2ee581, 0x3ca4d6e6>(x2)
-                    * x;
-                return detail::flip_sign(z, bts);
-            }
-            float tmp = x > oneosqrteps<float>() ? x : detail::averagef_scalar(x, detail::hypot_scalar(1.f, x));
+            float z = detail::horner_scalar<float,
+                                            0x3f800000, 0xbe2aa9ad, 0x3d9949b1,
+                                            0xbd2ee581, 0x3ca4d6e6>(x2)
+                * x;
 #if !defined(XSIMD_NO_NANS)
             if (x != x)
                 return detail::nan_like_batch<float>();
 #endif
-            return detail::flip_sign(log(tmp) + log_2<float>(), bts);
+            float tmp = detail::select_scalar(x > oneosqrteps<float>(), x, detail::averagef_scalar(x, detail::hypot_scalar(1.f, x)));
+            return detail::flip_sign(detail::select_scalar(lthalf, z, log(tmp) + log_2<float>()), bts);
         }
 
         XSIMD_INLINE double asinh(double self) noexcept
@@ -1151,13 +1209,13 @@ namespace xsimd
             using constants::oneosqrteps;
             double x = detail::abs_scalar(self);
             bool test = x > oneosqrteps<double>();
-            double z = test ? x - 1. : x + x * x / (1. + detail::hypot_scalar(1., x));
+            double z = detail::select_scalar(test, x - 1., x + x * x / (1. + detail::hypot_scalar(1., x)));
 #if !defined(XSIMD_NO_INFINITIES)
             if (x == detail::inf_scalar(double()))
                 z = x;
 #endif
             double l1pz = log1p(z);
-            z = test ? l1pz + log_2<double>() : l1pz;
+            z = detail::select_scalar(test, l1pz + log_2<double>(), l1pz);
             return detail::flip_sign(z, detail::sign_bit_of(self));
         }
 
@@ -1191,14 +1249,18 @@ namespace xsimd
         }
 
         // ---------------- atanh ----------------
+        // Branch-free mirror of the batch atanh: both operands of each
+        // select are computed, then picked bitwise (see
+        // detail::select_scalar), so values match the batch select
+        // exactly while avoiding the comparison branch.
         XSIMD_INLINE float atanh(float self) noexcept
         {
             float x = detail::abs_scalar(self);
             float t = x + x;
             float z = 1.f - x;
             bool test = x < 0.5f;
-            float tmp = (test ? x : t) / z;
-            return detail::flip_sign(0.5f * log1p(test ? detail::fma_scalar(t, tmp, t) : tmp), detail::sign_bit_of(self));
+            float num = detail::select_scalar(test, detail::fma_scalar(t, x / z, t), t / z);
+            return detail::flip_sign(0.5f * log1p(num), detail::sign_bit_of(self));
         }
 
         XSIMD_INLINE double atanh(double self) noexcept
@@ -1207,8 +1269,8 @@ namespace xsimd
             double t = x + x;
             double z = 1. - x;
             bool test = x < 0.5;
-            double tmp = (test ? x : t) / z;
-            return detail::flip_sign(0.5 * log1p(test ? detail::fma_scalar(t, tmp, t) : tmp), detail::sign_bit_of(self));
+            double num = detail::select_scalar(test, detail::fma_scalar(t, x / z, t), t / z);
+            return detail::flip_sign(0.5 * log1p(num), detail::sign_bit_of(self));
         }
 
         // ---------------- exp2 ----------------
@@ -1392,7 +1454,8 @@ namespace xsimd
             float c = (k >= 2 ? 1.f - (uf - self) : self - (uf - 1.f)) / uf;
             float r = detail::fma_scalar(dk, log_2hi<float>(),
                                          detail::fma_scalar(s, (hfsq + R),
-                                                            detail::fma_scalar(dk, log_2lo<float>(), c)) - hfsq + f);
+                                                            detail::fma_scalar(dk, log_2lo<float>(), c))
+                                             - hfsq + f);
 #if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_SKIP_SPECIALS)
             return r;
 #else
@@ -1430,7 +1493,8 @@ namespace xsimd
             detail::scalar_reassociation_barrier(dk);
             double r = detail::fma_scalar(dk, log_2hi<double>(),
                                           detail::fma_scalar(s, hfsq + R,
-                                                             detail::fma_scalar(dk, log_2lo<double>(), c)) - hfsq + f);
+                                                             detail::fma_scalar(dk, log_2lo<double>(), c))
+                                              - hfsq + f);
 #if defined(__FAST_MATH__) || defined(XSIMD_SCALAR_SKIP_SPECIALS)
             return r;
 #else
@@ -1688,7 +1752,9 @@ namespace xsimd
             if (y == T(0.) || detail::abs_scalar(x) == detail::inf_scalar(T())
                 || (detail::abs_scalar(y) == detail::inf_scalar(T()) && x != detail::inf_scalar(T())))
                 return detail::nan_like_batch<T>();
-            T r = x - detail::trunc_scalar(x / y) * y;
+            // fnma mirrors the batch kernel's fmod (which uses fnma) so
+            // strict and -ffast-math builds agree bit-for-bit.
+            T r = detail::fnma_scalar(detail::trunc_scalar(x / y), y, x);
             // one correction step: the truncated quotient may be off by one
             if (detail::abs_scalar(r) >= detail::abs_scalar(y))
                 r -= (r < T(0.)) == (y < T(0.)) ? y : -y;
@@ -1705,8 +1771,10 @@ namespace xsimd
             T n = detail::nearbyint_scalar(q);
             if (detail::abs_scalar(q - n) == T(0.5))
                 n = (n > T(0.)) ? n + T(0.5) : n - T(0.5); // round-half-to-even quotient
-            T r = x - n * y;
-            return r;
+            // fnma mirrors the batch kernel's remainder (which uses
+            // fnma after rounding the quotient) so strict and
+            // -ffast-math builds agree bit-for-bit.
+            return detail::fnma_scalar(n, y, x);
         }
 
         // rounding family: thin public aliases over the bit-level
@@ -1737,94 +1805,11 @@ namespace xsimd
             return x - i;
         }
 
-        // cbrt: mirrors the batch common kernel (boost/simd origin) so
-        // scalar and batch results are bit-identical: frexp-style
-        // reduction to [0.5, 1), polynomial approximation, exponent
-        // handling modulo 3 with cbrt(2) / cbrt(4) factors, then Newton
-        // refinement steps.
-        template <class T>
-        XSIMD_INLINE T cbrt(T x) noexcept
-        {
-            if (x != x)
-                return x;
-            T self = x;
-            T z = detail::abs_scalar(x);
-#ifndef XSIMD_NO_DENORMALS
-            bool denormal = z < xsimd::constants::smallestposval<T>();
-            if (denormal)
-                z *= xsimd::constants::twotonmb<T>();
-            T f = denormal ? xsimd::constants::twotonmbo3<T>() : T(1.);
-#endif
-            // frexp, common-kernel semantics (z > 0 here)
-            as_integer_t<T> ib = bit_cast<as_integer_t<T>>(z);
-            int e = int((ib & xsimd::constants::mask1frexp<T>()) >> xsimd::constants::nmb<T>())
-                - int(xsimd::constants::maxexponentm1<T>());
-            ib = (ib & ~xsimd::constants::mask1frexp<T>()) | xsimd::constants::mask2frexp<T>();
-            T m = bit_cast<T>(ib); // in [0.5, 1)
-            // polynomial on [0.5, 1)
-            T r;
-            if (std::is_same_v<T, float>)
-            {
-                r = detail::horner_scalar<float,
-                                          0x3ece0609,
-                                          0x3f91eb77,
-                                          0xbf745265,
-                                          0x3f0bf0fe,
-                                          0xbe09e49a>(m);
-                const float CBRT2 = bit_cast<float>(0x3fa14518u);
-                const float CBRT4 = bit_cast<float>(0x3fcb2ff5u);
-                const float CBRT2I = bit_cast<float>(0x3f4b2ff5u);
-                const float CBRT4I = bit_cast<float>(0x3f214518u);
-                int e1 = e >= 0 ? e : -e;
-                int rem = e1;
-                e1 /= 3;
-                rem -= e1 * 3;
-                e = e1 * (e >= 0 ? 1 : -1);
-                T cbrt2 = e >= 0 ? CBRT2 : CBRT2I;
-                T cbrt4 = e >= 0 ? CBRT4 : CBRT4I;
-                T fact = rem == 1 ? cbrt2 : T(1.);
-                if (rem == 2)
-                    fact = cbrt4;
-                r = detail::ldexp_scalar(r * fact, e);
-                r -= (r - z / (r * r)) * (1.f / 3.f);
-            }
-            else
-            {
-                r = detail::horner_scalar<double,
-                                         0x3fd9c0c12122a4feull,
-                                         0x3ff23d6ee505873aull,
-                                         0xbfee8a4ca3ba37b8ull,
-                                         0x3fe17e1fc7e59d58ull,
-                                         0xbfc13c93386fdff6ull>(m);
-                const double CBRT2 = bit_cast<double>(int64_t(0x3ff428a2f98d728b));
-                const double CBRT4 = bit_cast<double>(int64_t(0x3ff965fea53d6e3d));
-                const double CBRT2I = bit_cast<double>(int64_t(0x3fe965fea53d6e3d));
-                const double CBRT4I = bit_cast<double>(int64_t(0x3fe428a2f98d728b));
-                int e1 = e >= 0 ? e : -e;
-                int rem = e1;
-                e1 /= 3;
-                rem -= e1 * 3;
-                e = e1 * (e >= 0 ? 1 : -1);
-                T cbrt2 = e >= 0 ? CBRT2 : CBRT2I;
-                T cbrt4 = e >= 0 ? CBRT4 : CBRT4I;
-                T fact = rem == 1 ? cbrt2 : T(1.);
-                if (rem == 2)
-                    fact = cbrt4;
-                r = detail::ldexp_scalar(r * fact, e);
-                r -= (r - z / (r * r)) * (1. / 3.);
-                r -= (r - z / (r * r)) * (1. / 3.);
-            }
-#ifndef XSIMD_NO_DENORMALS
-            r = detail::flip_sign(r, detail::sign_bit_of(self)) * f;
-#else
-            r = detail::flip_sign(r, detail::sign_bit_of(self));
-#endif
-#ifndef XSIMD_NO_INFINITIES
-            if (self == T(0.) || detail::abs_scalar(self) == detail::inf_scalar(T()))
-                return self;
-#endif
-            return r;
-        }
+        // cbrt: musl/FreeBSD __ieee754_cbrt(f) kernel, defined in
+        // xsimd_cbrt_kernel.hpp (shared with the lane-wise batch entry
+        // points in common/xsimd_common_math.hpp), so scalar and batch
+        // results are bit-identical by construction. The scalar::
+        // overloads live in that header.
 
         /***********************************************************
          * Error and gamma functions, mirroring the batch common    *
@@ -2632,20 +2617,58 @@ namespace xsimd
                                    -xsimd::scalar::sin(z.real()) * xsimd::scalar::sinh(z.imag()));
         }
 
+        // Mirror of the batch complex tanh kernel (Kahan formulation):
+        // with x = Re z and y = Im z,
+        //   t = tan(y), beta = 1 + t^2, s = sinh(|x|) (capped), c = sqrt(1+s^2)
+        //   tanh(z) = sign(x) beta s c / (1 + beta s^2) + i t / (1 + beta s^2)
+        // and for |x| >= 11 (float) / 22 (double):
+        //   tanh(z) = sign(x) + i t / (beta s^2)
+        // The operation sequence matches the batch kernel step by step so
+        // scalar and batch results are bit-identical.
+        template <class T>
+        XSIMD_INLINE std::complex<T> tanh(const std::complex<T>& z) noexcept
+        {
+            const T one(1);
+            const T x = z.real();
+            const T ax = std::fabs(x);
+
+            // t and beta = 1 / cos(y)^2 >= 1.
+            const T t = xsimd::scalar::tan(z.imag());
+            const T beta = detail::fma_scalar(t, t, one);
+
+            // s and c. |x| is capped so that s stays finite: with -ffast-math,
+            // sinh of a large |x| is garbage instead of inf, and 1 / inf is NaN.
+            const T cap(std::is_same_v<T, float> ? T(64) : T(512));
+            const T s = xsimd::scalar::sinh(ax > cap ? cap : ax);
+            const T c = std::sqrt(detail::fma_scalar(s, s, one));
+
+            // Main formula. All terms are >= 0 and the denominator is >= 1:
+            // no cancellation, no division by 0.
+            const T inv = one / detail::fma_scalar(beta * s, s, one);
+            const T re = beta * s * c * inv;
+            const T im = t * inv;
+
+            // Large |x|. There 1 + beta s^2 rounds to beta s^2 and c / s rounds
+            // to 1, so re = sign(x) and im = t / (beta s^2), computed as
+            // (t / beta) (1 / s) (1 / s) because s^2 can overflow.
+            const bool large = ax >= (std::is_same_v<T, float> ? T(11) : T(22));
+            const T inv_s = one / s;
+            return std::complex<T>(
+                std::copysign(large ? one : re, x),
+                large ? (t / beta) * inv_s * inv_s : im);
+        }
+
+        // Mirror of the batch complex tan kernel: tan(z) is computed by
+        // rotating z into tanh, so the two functions share the exact same
+        // code path and stay bit-identical.
         template <class T>
         XSIMD_INLINE std::complex<T> tan(const std::complex<T>& z) noexcept
         {
-            T d = xsimd::scalar::cos(T(2) * z.real()) + xsimd::scalar::cosh(T(2) * z.imag());
-            if (d == T(0.))
-            {
-                return std::complex<T>(detail::inf_scalar(T()), detail::inf_scalar(T()));
-            }
-            T wimag = xsimd::scalar::sinh(T(2) * z.imag());
-            T wreal = xsimd::scalar::sin(T(2) * z.real()) / d;
-            // when sinh overflows the imaginary part must saturate to +-1
-            // rather than divide the infinity by d
-            return std::complex<T>(wreal, wimag == detail::inf_scalar(T()) ? T(1) : wimag / d);
+            std::complex<T> w = xsimd::scalar::tanh(std::complex<T>(-z.imag(), z.real()));
+            return std::complex<T>(w.imag(), -w.real());
         }
+
+        // ---- complex exponential / logarithm ----
 
         template <class T>
         XSIMD_INLINE std::complex<T> sinh(const std::complex<T>& z) noexcept
@@ -2661,21 +2684,29 @@ namespace xsimd
                                    xsimd::scalar::sinh(z.real()) * xsimd::scalar::sin(z.imag()));
         }
 
-        template <class T>
-        XSIMD_INLINE std::complex<T> tanh(const std::complex<T>& z) noexcept
-        {
-            T d = xsimd::scalar::cosh(T(2) * z.real()) + xsimd::scalar::cos(T(2) * z.imag());
-            return std::complex<T>(xsimd::scalar::sinh(T(2) * z.real()) / d,
-                                   xsimd::scalar::sin(T(2) * z.imag()) / d);
-        }
-
         // ---- complex exponential / logarithm ----
 
         template <class T>
         XSIMD_INLINE std::complex<T> exp(const std::complex<T>& z) noexcept
         {
+            // Mirror of the batch complex exp: the shared trigo-reduction
+            // mirror is the batch path's algorithm.
+            T x = detail::abs_scalar(z.imag());
+            T xr = detail::nan_like_batch<T>();
+            T n = detail::trigo_reduce(x, xr);
+            T tmp = n >= T(2) ? T(1) : T(0);
+            T swap_bit = detail::fma_scalar(T(-2), tmp, n);
+            T sin_sign_bit = detail::flip_sign(detail::sign_bit_of(z.imag()),
+                                               tmp != T(0) ? detail::fast_signmask_scalar<T>() : T(0));
+            T cos_sign_bit = (swap_bit != tmp) ? detail::fast_signmask_scalar<T>() : T(0);
+            T zz = xr * xr;
+            T se = detail::sin_eval_scalar(zz, xr);
+            T ce = detail::cos_eval_scalar(zz);
+            T sin_z1 = swap_bit == T(0) ? se : ce;
+            T cos_z1 = swap_bit != T(0) ? se : ce;
             T er = xsimd::scalar::exp(z.real());
-            return std::complex<T>(er * xsimd::scalar::cos(z.imag()), er * xsimd::scalar::sin(z.imag()));
+            return std::complex<T>(er * detail::flip_sign(cos_z1, cos_sign_bit),
+                                   er * detail::flip_sign(sin_z1, sin_sign_bit));
         }
 
         template <class T>
@@ -2693,7 +2724,18 @@ namespace xsimd
         template <class T>
         XSIMD_INLINE std::complex<T> log(const std::complex<T>& v) noexcept
         {
-            T mod = detail::sqrt_scalar(detail::fma_scalar(v.real(), v.real(), v.imag() * v.imag()));
+            // Overflow/underflow-safe modulus, bit-exact mirror of the
+            // batch complex log kernel: scale by the larger component
+            // instead of squaring (sqrt(x*x + y*y) overflows for
+            // |x| > sqrt(max) and underflows for tiny inputs).
+            T ax = v.real() < T(0.) ? -v.real() : v.real();
+            T ay = v.imag() < T(0.) ? -v.imag() : v.imag();
+            T a = detail::select_scalar(ax > ay, ax, ay);
+            T b = detail::select_scalar(ax > ay, ay, ax);
+            T ratio = b / a;
+            T mod = detail::select_scalar(a != T(0.),
+                                          a * detail::sqrt_scalar(detail::fma_scalar(ratio, ratio, T(1.))),
+                                          T(0.));
             return std::complex<T>(xsimd::scalar::log(mod), xsimd::scalar::atan2(v.imag(), v.real()));
         }
 

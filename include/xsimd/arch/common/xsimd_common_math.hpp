@@ -13,7 +13,9 @@
 #define XSIMD_COMMON_MATH_HPP
 
 #include "../xsimd_scalar.hpp"
+#include "../xsimd_cbrt_kernel.hpp"
 #include "./xsimd_common_details.hpp"
+#include "./xsimd_common_memory.hpp"
 #include "./xsimd_common_trigo.hpp"
 
 #include <type_traits>
@@ -158,108 +160,136 @@ namespace xsimd
         }
 
         // cbrt
-        /* origin: boost/simd/arch/common/simd/function/cbrt.hpp */
-        /*
-         * ====================================================
-         * copyright 2016 NumScale SAS
-         *
-         * Distributed under the Boost Software License, Version 1.0.
-         * (See copy at http://boost.org/LICENSE_1_0.txt)
-         * ====================================================
-         */
+        // musl/FreeBSD __ieee754_cbrt(f) bit-trick kernel, vectorized
+        // lane-parallel: the musl statement sequence is transcribed
+        // statement-by-statement into batch operations (bitwise integer
+        // estimate + division-based Newton refinements in the natural
+        // element type). Scalar entry points use the same statement
+        // sequence (xsimd_cbrt_kernel.hpp), so fp-contraction applies
+        // identically on both sides and the results are bit-identical
+        // by construction.
         template <class A>
         XSIMD_INLINE batch<float, A> cbrt(batch<float, A> const& self, requires_arch<common>) noexcept
         {
             using batch_type = batch<float, A>;
-            batch_type z = abs(self);
-#ifndef XSIMD_NO_DENORMALS
-            auto denormal = z < constants::smallestposval<batch_type>();
-            z = select(denormal, z * constants::twotonmb<batch_type>(), z);
-            batch_type f = select(denormal, constants::twotonmbo3<batch_type>(), batch_type(1.));
-#endif
-            const batch_type CBRT2(bit_cast<float>(0x3fa14518));
-            const batch_type CBRT4(bit_cast<float>(0x3fcb2ff5));
-            const batch_type CBRT2I(bit_cast<float>(0x3f4b2ff5));
-            const batch_type CBRT4I(bit_cast<float>(0x3f214518));
-            using i_type = as_integer_t<batch_type>;
-            i_type e;
-            batch_type x = frexp(z, e);
-            x = detail::horner<batch_type,
-                               0x3ece0609,
-                               0x3f91eb77,
-                               0xbf745265,
-                               0x3f0bf0fe,
-                               0xbe09e49a>(x);
-            auto flag = e >= i_type(0);
-            i_type e1 = abs(e);
-            i_type rem = e1;
-            e1 /= i_type(3);
-            rem -= e1 * i_type(3);
-            e = e1 * sign(e);
-            const batch_type cbrt2 = select(batch_bool_cast<float>(flag), CBRT2, CBRT2I);
-            const batch_type cbrt4 = select(batch_bool_cast<float>(flag), CBRT4, CBRT4I);
-            batch_type fact = select(batch_bool_cast<float>(rem == i_type(1)), cbrt2, batch_type(1.));
-            fact = select(batch_bool_cast<float>(rem == i_type(2)), cbrt4, fact);
-            x = ldexp(x * fact, e);
-            x -= (x - z / (x * x)) * batch_type(1.f / 3.f);
-#ifndef XSIMD_NO_DENORMALS
-            x = (x | bitofsign(self)) * f;
-#else
-            x = x | bitofsign(self);
-#endif
-#ifndef XSIMD_NO_INFINITIES
-            return select(self == batch_type(0.) || isinf(self), self, x);
-#else
-            return select(self == batch_type(0.), self, x);
-#endif
+            using i_type = batch<uint32_t, A>;
+
+            // uint32_t hx = asuint(x) & 0x7fffffff;
+            i_type u = ::xsimd::bitwise_cast<uint32_t>(self);
+            i_type hx = u & i_type(0x7fffffff);
+            // if (hx >= 0x7f800000) return x + x;
+            auto special = hx >= i_type(0x7f800000);
+            // if (hx < 0x00800000) { ... subnormal scale ... }
+            auto sub = hx < i_type(0x00800000) && !special;
+
+            // musl scales by 2^24 in the subnormal branch; the
+            // multiplication of a subnormal by 2^24 is always exact.
+            batch_type xs24 = self * batch_type(0x1p24f);
+            i_type us24 = ::xsimd::bitwise_cast<uint32_t>(xs24);
+            i_type hx_sub = (us24 & i_type(0x7fffffff)) / i_type(3) + i_type(::xsimd::detail::cbrtf_B2);
+            i_type hx_norm = hx / i_type(3) + i_type(::xsimd::detail::cbrtf_B1);
+            // select only the exponent estimate lanes; zero/special lanes
+            // are harmless (their results are overridden later).
+            i_type h = select(sub, hx_sub, hx_norm);
+
+            // u.i &= 0x80000000; u.i |= hx;
+            u = (u & i_type(0x80000000)) | h;
+            batch_type T = ::xsimd::bitwise_cast<float>(u);
+
+            // r = T*T*T; T = T*((double_t)x+x+r)/(x+r+r);  -- twice
+            // (double_t)x + x: exact widening of x to double, then x+x
+            // is the same double value on both sides.
+            auto wd = kernel::widen(self, requires_arch<common> {});
+            batch<double, A> x0 = wd[0], x1 = wd[1];
+            auto wdT = kernel::widen(T, requires_arch<common> {});
+            batch<double, A> T0 = wdT[0], T1 = wdT[1];
+            // double(0x80000000|hx) exponent estimate widened; scalar
+            // computes in double after the (float) estimate.
+            auto x0d = batch<double, A>(x0);
+            auto x1d = batch<double, A>(x1);
+            // Newton in double, twice, for both halves
+            for (int half = 0; half < 2; ++half)
+            {
+                batch<double, A>& xd = half == 0 ? x0d : x1d;
+                batch<double, A>& Td = half == 0 ? T0 : T1;
+                batch<double, A> r = Td * Td * Td;
+                Td = Td * ((xd + xd) + r) / (xd + r + r);
+                r = Td * Td * Td;
+                Td = Td * ((xd + xd) + r) / (xd + r + r);
+            }
+            // narrow: (float)T rounds to nearest; identical to scalar
+            constexpr std::size_t dsize = batch<double, A>::size;
+            alignas(A::alignment()) std::array<double, 2 * dsize> tv;
+            T0.store_aligned(tv.data());
+            T1.store_aligned(tv.data() + dsize);
+            alignas(A::alignment()) std::array<float, 2 * dsize> fv;
+            for (std::size_t i = 0; i < 2 * dsize; ++i)
+                fv[i] = static_cast<float>(tv[i]);
+            batch_type res = batch_type::load_aligned(fv.data());
+
+            // special/zero lanes: cbrt(NaN|inf) = x+x, cbrt(+-0) = +-0.
+            // subnormal lanes already handled exactly (the 2^24 scaling
+            // and B2 correction are part of the vector path above).
+            auto zero = (hx == i_type(0)) && !special;
+            res = select(batch_bool_cast<float>(special), self + self, res);
+            res = select(batch_bool_cast<float>(zero), self, res);
+            return res;
         }
 
         template <class A>
         XSIMD_INLINE batch<double, A> cbrt(batch<double, A> const& self, requires_arch<common>) noexcept
         {
             using batch_type = batch<double, A>;
-            batch_type z = abs(self);
-#ifndef XSIMD_NO_DENORMALS
-            auto denormal = z < constants::smallestposval<batch_type>();
-            z = select(denormal, z * constants::twotonmb<batch_type>(), z);
-            batch_type f = select(denormal, constants::twotonmbo3<batch_type>(), batch_type(1.));
-#endif
-            const batch_type CBRT2(bit_cast<double>(int64_t(0x3ff428a2f98d728b)));
-            const batch_type CBRT4(bit_cast<double>(int64_t(0x3ff965fea53d6e3d)));
-            const batch_type CBRT2I(bit_cast<double>(int64_t(0x3fe965fea53d6e3d)));
-            const batch_type CBRT4I(bit_cast<double>(int64_t(0x3fe428a2f98d728b)));
-            using i_type = as_integer_t<batch_type>;
-            i_type e;
-            batch_type x = frexp(z, e);
-            x = detail::horner<batch_type,
-                               0x3fd9c0c12122a4feull,
-                               0x3ff23d6ee505873aull,
-                               0xbfee8a4ca3ba37b8ull,
-                               0x3fe17e1fc7e59d58ull,
-                               0xbfc13c93386fdff6ull>(x);
-            auto flag = e >= typename i_type::value_type(0);
-            i_type e1 = abs(e);
-            i_type rem = e1;
-            e1 /= i_type(3);
-            rem -= e1 * i_type(3);
-            e = e1 * sign(e);
-            const batch_type cbrt2 = select(batch_bool_cast<double>(flag), CBRT2, CBRT2I);
-            const batch_type cbrt4 = select(batch_bool_cast<double>(flag), CBRT4, CBRT4I);
-            batch_type fact = select(batch_bool_cast<double>(rem == i_type(1)), cbrt2, batch_type(1.));
-            fact = select(batch_bool_cast<double>(rem == i_type(2)), cbrt4, fact);
-            x = ldexp(x * fact, e);
-            x -= (x - z / (x * x)) * batch_type(1. / 3.);
-            x -= (x - z / (x * x)) * batch_type(1. / 3.);
-#ifndef XSIMD_NO_DENORMALS
-            x = (x | bitofsign(self)) * f;
-#else
-            x = x | bitofsign(self);
-#endif
-#ifndef XSIMD_NO_INFINITIES
-            return select(self == batch_type(0.) || isinf(self), self, x);
-#else
-            return select(self == batch_type(0.), self, x);
-#endif
+            using i_type = batch<uint64_t, A>;
+
+            // uint32_t hx = asuint64(x) >> 32 & 0x7fffffff;
+            i_type u = ::xsimd::bitwise_cast<uint64_t>(self);
+            i_type hx = (u >> i_type(32)) & i_type(0x7fffffff);
+            // if (hx >= 0x7ff00000) return x + x;
+            auto special = hx >= i_type(0x7ff00000);
+            // if (hx < 0x00100000) { ... subnormal scale ... }
+            auto sub = (hx < i_type(0x00100000)) && !special;
+            // if (hx == 0) return x;  -- also covers x==0 after scaling
+            auto zero = (hx == i_type(0)) && !special;
+
+            batch_type xs54 = self * batch_type(0x1p54);
+            i_type us54 = ::xsimd::bitwise_cast<uint64_t>(xs54);
+            i_type hx54 = (us54 >> i_type(32)) & i_type(0x7fffffff);
+            // if (hx == 0) return x;  (post-scale)
+            auto zero54 = (hx54 == i_type(0)) && sub;
+            i_type hxs = hx54 / i_type(3) + i_type(::xsimd::detail::cbrt_B2);
+            i_type hxn = hx / i_type(3) + i_type(::xsimd::detail::cbrt_B1);
+            i_type h = select(sub, hxs, hxn);
+
+            // u.i &= 1ULL<<63; u.i |= (uint64_t)hx << 32;
+            u = (u & i_type(1ULL << 63)) | (h << i_type(32));
+            batch_type t = ::xsimd::bitwise_cast<double>(u);
+
+            // r = (t*t)*(t/x);
+            batch_type r = (t * t) * (t / self);
+            // t = t * ((P0 + r*(P1 + r*P2)) + ((r*r)*r)*(P3 + r*P4));
+            t = t * ((batch_type(::xsimd::detail::cbrt_P0) + r * (batch_type(::xsimd::detail::cbrt_P1) + r * batch_type(::xsimd::detail::cbrt_P2))) + ((r * r) * r) * (batch_type(::xsimd::detail::cbrt_P3) + r * batch_type(::xsimd::detail::cbrt_P4)));
+
+            // 23-bit round-away: u = (asuint64(t) + 0x80000000) & 0xffffffffc0000000
+            i_type tu = ::xsimd::bitwise_cast<uint64_t>(t);
+            tu = (tu + i_type(0x80000000)) & i_type(0xffffffffc0000000ULL);
+            t = ::xsimd::bitwise_cast<double>(tu);
+
+            // one Newton step: s = t*t; r = x/s; w = t+t; r = (r-t)/(w+r); t = t+t*r;
+            batch_type s = t * t;
+            r = self / s;
+            batch_type w = t + t;
+            r = (r - t) / (w + r);
+            // Fuse the Newton finalize through the explicit FMA helper
+            // (mirrors the scalar kernel's fma_scalar call) so strict and
+            // -ffast-math builds agree bit-for-bit.
+            t = fma(t, r, t);
+
+            // special/zero lanes: cbrt(NaN|inf) = x+x, cbrt(+-0) = x
+            batch_type res = t;
+            res = select(batch_bool_cast<double>(special), self + self, res);
+            res = select(batch_bool_cast<double>(zero || zero54), self, res);
+            return res;
         }
 
         // clip
@@ -1549,7 +1579,20 @@ namespace xsimd
         template <class A, class T>
         XSIMD_INLINE batch<std::complex<T>, A> log(const batch<std::complex<T>, A>& z, requires_arch<common>) noexcept
         {
-            return batch<std::complex<T>, A>(log(abs(z)), atan2(z.imag(), z.real()));
+            using batch_type = batch<T, A>;
+            // Overflow/underflow-safe modulus: scale by the larger
+            // component instead of squaring (sqrt(x*x + y*y) overflows
+            // for |x| > sqrt(max) and underflows to 0 for tiny inputs).
+            // Bit-exact mirror of the scalar complex log kernel.
+            batch_type ax = select(z.real() < batch_type(0.), -z.real(), z.real());
+            batch_type ay = select(z.imag() < batch_type(0.), -z.imag(), z.imag());
+            batch_type a = select(ax > ay, ax, ay);
+            batch_type b = select(ax > ay, ay, ax);
+            batch_type ratio = b / a;
+            batch_type mod = select(a != batch_type(0.),
+                                    a * sqrt(fma(ratio, ratio, batch_type(1.))),
+                                    batch_type(0.));
+            return batch<std::complex<T>, A>(log(mod), atan2(z.imag(), z.real()));
         }
 
         // log2

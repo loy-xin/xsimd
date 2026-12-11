@@ -859,20 +859,7 @@ namespace xsimd
         return !(x0 == x1);
     }
 
-    // The generic exp2-based evaluation is off by 1 ulp against the
-    // reference std::pow(10, x) on some inputs, and the platform
-    // exp10/exp10f expand to inline builtins (no libm symbol), so route
-    // through them; platforms without any flavor fall back to the kernel.
-#if defined(__GLIBC__)
-    XSIMD_INLINE float exp10(const float& x) noexcept
-    {
-        return ::exp10f(x);
-    }
-    XSIMD_INLINE double exp10(const double& x) noexcept
-    {
-        return ::exp10(x);
-    }
-#elif defined(__APPLE__) && (MAC_OS_X_VERSION_MIN_REQUIRED > 1080)
+#if defined(__APPLE__) && (MAC_OS_X_VERSION_MIN_REQUIRED > 1080)
     XSIMD_INLINE float exp10(const float& x) noexcept
     {
         return __exp10f(x);
@@ -880,6 +867,15 @@ namespace xsimd
     XSIMD_INLINE double exp10(const double& x) noexcept
     {
         return __exp10(x);
+    }
+#elif defined(__GLIBC__)
+    XSIMD_INLINE float exp10(const float& x) noexcept
+    {
+        return ::exp10f(x);
+    }
+    XSIMD_INLINE double exp10(const double& x) noexcept
+    {
+        return ::exp10(x);
     }
 #elif !defined(__clang__) && defined(__GNUC__) && (__GNUC__ >= 5)
     XSIMD_INLINE float exp10(const float& x) noexcept
@@ -899,15 +895,21 @@ namespace xsimd
         return std::pow(T(10), x);
     }
 #else
-    template <class T>
-    XSIMD_INLINE std::enable_if_t<std::is_same_v<T, float> || std::is_same_v<T, double>, T>
-    exp10(const T& x) noexcept
+    XSIMD_INLINE float exp10(const float& x) noexcept
     {
-        T l2t = xsimd::bit_cast<T>(as_unsigned_integer_t<T>(sizeof(T) == 4 ? 0x40549a78u : 0x400a934f0979a371ull));
-        return scalar::exp2(x * l2t);
+        const float ln10 = std::log(10.f);
+        return std::exp(ln10 * x);
+    }
+    XSIMD_INLINE double exp10(const double& x) noexcept
+    {
+        const double ln10 = std::log(10.);
+        return std::exp(ln10 * x);
     }
 #endif
 
+    // rsqrt: exact 1/sqrt, bit-identical with the batch implementations on
+    // every architecture (they all compute an exact reciprocal of an exact
+    // square root).
     template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE auto rsqrt(const T& x) noexcept
     {

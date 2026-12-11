@@ -814,17 +814,19 @@ namespace xsimd
             return detail::lsx_from_int<double, A>(__lsx_vxor_v(detail::lsx_to_int(self), sign));
         }
 
-        // rsqrt/sqrt
+        // rsqrt: exact 1/sqrt (see sse2), replacing the approximate
+        // reciprocal-sqrt instructions for cross-architecture bit
+        // consistency.
         template <class A>
         XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& self, requires_arch<lsx>) noexcept
         {
-            return __lsx_vfrsqrt_s(self.data);
+            return batch<float, A>(1.f) / sqrt(self, lsx {});
         }
 
         template <class A>
         XSIMD_INLINE batch<double, A> rsqrt(batch<double, A> const& self, requires_arch<lsx>) noexcept
         {
-            return __lsx_vfrsqrt_d(self.data);
+            return batch<double, A>(1.) / sqrt(self, lsx {});
         }
 
         template <class A>

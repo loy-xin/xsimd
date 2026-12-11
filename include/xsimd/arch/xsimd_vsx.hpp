@@ -545,18 +545,19 @@ namespace xsimd
             return bitwise_cast<T>(batch<U, A>(vec_popcnt(bitwise_cast<U>(self).data)));
         }
 
-        // reciprocal
+        // reciprocal: exact 1/x (div) so results are bit-identical across
+        // architectures and with the scalar implementation.
         template <class A>
         XSIMD_INLINE batch<float, A> reciprocal(batch<float, A> const& self,
                                                 kernel::requires_arch<vsx>)
         {
-            return vec_re(self.data);
+            return vec_div(vec_splats(1.f), self.data);
         }
         template <class A>
         XSIMD_INLINE batch<double, A> reciprocal(batch<double, A> const& self,
                                                  kernel::requires_arch<vsx>)
         {
-            return vec_re(self.data);
+            return vec_div(vec_splats(1.), self.data);
         }
 
         // reduce_add
@@ -660,16 +661,17 @@ namespace xsimd
             return vec_round(self.data);
         }
 
-        // rsqrt
+        // rsqrt: exact 1/sqrt (see sse2), replacing the vec_rsqrt
+        // approximation for cross-architecture bit consistency.
         template <class A>
         XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& val, requires_arch<vsx>) noexcept
         {
-            return vec_rsqrt(val.data);
+            return batch<float, A>(1.f) / sqrt(val, vsx {});
         }
         template <class A>
         XSIMD_INLINE batch<double, A> rsqrt(batch<double, A> const& val, requires_arch<vsx>) noexcept
         {
-            return vec_rsqrt(val.data);
+            return batch<double, A>(1.) / sqrt(val, vsx {});
         }
 
         // select

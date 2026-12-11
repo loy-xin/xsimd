@@ -303,6 +303,12 @@ TEST_CASE("performance vs libm")
     benchmark("cf:cos", -1.5f, 1.5f, [](float x)
               { return std::real(xsimd::scalar::cos(std::complex<float>(x, 0.5f))); }, [](float x)
               { return std::real(std::cos(std::complex<float>(x, 0.5f))); });
+    benchmark("cf:tan", -1.5f, 1.5f, [](float x)
+              { return std::real(xsimd::scalar::tan(std::complex<float>(x, 0.5f))); }, [](float x)
+              { return std::real(std::tan(std::complex<float>(x, 0.5f))); });
+    benchmark("cf:cot", -1.5f, 1.5f, [](float x)
+              { return std::real(std::complex<float>(1.0f) / xsimd::scalar::tan(std::complex<float>(x, 0.5f))); }, [](float x)
+              { return std::real(std::complex<float>(1.0f) / std::tan(std::complex<float>(x, 0.5f))); });
     benchmark("cf:sinh", -1.5f, 1.5f, [](float x)
               { return std::real(xsimd::scalar::sinh(std::complex<float>(x, 0.5f))); }, [](float x)
               { return std::real(std::sinh(std::complex<float>(x, 0.5f))); });
@@ -312,6 +318,41 @@ TEST_CASE("performance vs libm")
     benchmark("cf:tanh", -1.5f, 1.5f, [](float x)
               { return std::real(xsimd::scalar::tanh(std::complex<float>(x, 0.5f))); }, [](float x)
               { return std::real(std::tanh(std::complex<float>(x, 0.5f))); });
+    benchmark("cf:coth", -1.5f, 1.5f, [](float x)
+              { return std::real(std::complex<float>(1.0f) / xsimd::scalar::tanh(std::complex<float>(x, 0.5f))); }, [](float x)
+              { return std::real(std::complex<float>(1.0f) / std::tanh(std::complex<float>(x, 0.5f))); });
+
+    // ---- complex<double> (mirrors the complex<float> set) ----
+    benchmark("cd:exp", -1.5, 1.5, [](double x)
+              { return std::real(xsimd::scalar::exp(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::exp(std::complex<double>(x, 0.5))); });
+    benchmark("cd:log", 0.1, 10.0, [](double x)
+              { return std::real(xsimd::scalar::log(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::log(std::complex<double>(x, 0.5))); });
+    benchmark("cd:sin", -1.5, 1.5, [](double x)
+              { return std::real(xsimd::scalar::sin(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::sin(std::complex<double>(x, 0.5))); });
+    benchmark("cd:cos", -1.5, 1.5, [](double x)
+              { return std::real(xsimd::scalar::cos(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::cos(std::complex<double>(x, 0.5))); });
+    benchmark("cd:tan", -1.5, 1.5, [](double x)
+              { return std::real(xsimd::scalar::tan(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::tan(std::complex<double>(x, 0.5))); });
+    benchmark("cd:cot", -1.5, 1.5, [](double x)
+              { return std::real(std::complex<double>(1.0) / xsimd::scalar::tan(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::complex<double>(1.0) / std::tan(std::complex<double>(x, 0.5))); });
+    benchmark("cd:sinh", -1.5, 1.5, [](double x)
+              { return std::real(xsimd::scalar::sinh(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::sinh(std::complex<double>(x, 0.5))); });
+    benchmark("cd:cosh", -1.5, 1.5, [](double x)
+              { return std::real(xsimd::scalar::cosh(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::cosh(std::complex<double>(x, 0.5))); });
+    benchmark("cd:tanh", -1.5, 1.5, [](double x)
+              { return std::real(xsimd::scalar::tanh(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::tanh(std::complex<double>(x, 0.5))); });
+    benchmark("cd:coth", -1.5, 1.5, [](double x)
+              { return std::real(std::complex<double>(1.0) / xsimd::scalar::tanh(std::complex<double>(x, 0.5))); }, [](double x)
+              { return std::real(std::complex<double>(1.0) / std::tanh(std::complex<double>(x, 0.5))); });
 
     // ---- report ----
     std::printf("\n%-10s %12s %12s %9s\n", "function", "xsimd[ns]", "libm[ns]", "speedup");
