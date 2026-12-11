@@ -79,7 +79,7 @@ namespace
     bool ut_is_nan(T v)
     {
         static_assert(sizeof(T) == 4 || sizeof(T) == 8, "");
-        using U = typename std::conditional<sizeof(T) == 4, uint32_t, uint64_t>::type;
+        using U = std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>;
         U u;
         std::memcpy(&u, &v, sizeof(T));
         U exp_mask = sizeof(T) == 4 ? U(0x7f800000) : U(0x7ff0000000000000ull);
@@ -91,7 +91,7 @@ namespace
     bool ut_is_inf(T v)
     {
         static_assert(sizeof(T) == 4 || sizeof(T) == 8, "");
-        using U = typename std::conditional<sizeof(T) == 4, uint32_t, uint64_t>::type;
+        using U = std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>;
         U u;
         std::memcpy(&u, &v, sizeof(T));
         U exp_mask = sizeof(T) == 4 ? U(0x7f800000) : U(0x7ff0000000000000ull);

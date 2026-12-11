@@ -1299,7 +1299,6 @@ namespace xsimd
             // |self| < 2^7 on the fast path (saturation handled below);
             // 2^23 magic-number round-to-nearest-even, replacing
             // nearbyint_scalar (see exp_reduce for the ulp argument).
-            float kf = self;
             const float t2n = 12582912.0f; // 1.5 * 2^23
             // round_to_precision blocks -ffast-math reassociation of the
             // magic-number add/sub pair (see exp_reduce).

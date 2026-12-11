@@ -68,7 +68,7 @@ endfunction()
 
 
 function(xsimd_get_arm64_arch_flags_unix out_list arch arm64_baseline)
-    if(arch MATCHES "sve[-_]([0-9]+)")
+    if(arch MATCHES "^sve[-_]([0-9]+)")
         if(arm64_baseline STREQUAL "")
             # Starting point for SVE
             set(arm64_baseline "armv8.2-a")
@@ -78,6 +78,13 @@ function(xsimd_get_arm64_arch_flags_unix out_list arch arm64_baseline)
             "-march=${arm64_baseline}+sve;-msve-vector-bits=${CMAKE_MATCH_1}"
             PARENT_SCOPE
         )
+    elseif(arch MATCHES "^sve$")
+        if(arm64_baseline STREQUAL "")
+            # Starting point for SVE
+            set(arm64_baseline "armv8.2-a")
+        endif()
+        # Plain "sve": let the compiler pick its default vector length.
+        set(${out_list} "-march=${arm64_baseline}+sve" PARENT_SCOPE)
     elseif(arch MATCHES "neon")
         if(arm64_baseline STREQUAL "")
             set(arm64_baseline "armv8-a")

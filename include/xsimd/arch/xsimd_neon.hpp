@@ -1816,14 +1816,6 @@ namespace xsimd
          * rsqrt *
          ********/
 
-        // rsqrt: exact 1/sqrt (see sse2), replacing the vrsqrte
-        // approximation for cross-architecture bit consistency.
-        template <class A>
-        XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& arg, requires_arch<neon>) noexcept
-        {
-            return batch<float, A>(1.f) / sqrt(arg, neon {});
-        }
-
         /********
          * sqrt *
          ********/
@@ -1837,6 +1829,15 @@ namespace xsimd
             batch<float, A> sqrt_approx = arg * sqrt_reciprocal * batch<float, A>(vrsqrtsq_f32(arg * sqrt_reciprocal, sqrt_reciprocal));
             batch<float, A> zero(0.f);
             return select(arg == zero, zero, sqrt_approx);
+        }
+
+        // rsqrt: exact 1/sqrt (see sse2), replacing the vrsqrte
+        // approximation for cross-architecture bit consistency.
+        // Defined after sqrt so unqualified lookup finds it.
+        template <class A>
+        XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& arg, requires_arch<neon>) noexcept
+        {
+            return batch<float, A>(1.f) / sqrt(arg, neon {});
         }
 
         /********************
