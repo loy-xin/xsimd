@@ -832,7 +832,7 @@ namespace xsimd
         template <class A>
         XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& self, requires_arch<lsx>) noexcept
         {
-            return batch<float, A>(1.f) / sqrt(self, lsx {});
+            return div(batch<float, A>(1.f), sqrt(self, lsx {}), lsx {});
         }
 
         template <class A>

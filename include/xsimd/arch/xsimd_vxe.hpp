@@ -535,7 +535,7 @@ namespace xsimd
         template <class A, class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
         XSIMD_INLINE batch<T, A> rsqrt(batch<T, A> const& val, requires_arch<vxe>) noexcept
         {
-            return batch<T, A>(T(1)) / sqrt(val, vxe {});
+            return div(batch<T, A>(T(1)), sqrt(val, vxe {}), vxe {});
         }
 
         // shuffle

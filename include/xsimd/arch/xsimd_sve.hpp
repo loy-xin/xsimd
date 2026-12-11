@@ -901,19 +901,24 @@ namespace xsimd
 
         // rsqrt: exact 1/sqrt (see sse2), replacing the svrsqrte
         // approximation for cross-architecture bit consistency.
+        // Uses svdiv directly: gcc 10 refuses to inline the always_inline
+        // operator/ from inside another always_inline kernel
+        // ("function not inlinable").
         // Defined after sqrt so unqualified lookup finds it.
         template <class A, class T, detail::enable_floating_point_t<T> = 0>
         XSIMD_INLINE batch<T, A> rsqrt(batch<T, A> const& arg, requires_arch<sve>) noexcept
         {
-            return batch<T, A>(T(1)) / sqrt(arg, sve {});
+            return svdiv_x(detail_sve::ptrue<T>(), batch<T, A>(T(1)), sqrt(arg, sve {}));
         }
 
         // reciprocal: exact 1/x (div) so results are bit-identical across
-        // architectures and with the scalar implementation.
+        // architectures and with the scalar implementation. Uses svdiv
+        // directly to avoid nesting always_inline operator/ calls
+        // (gcc 10 "function not inlinable" on neon64/sve).
         template <class A, class T, detail::enable_floating_point_t<T> = 0>
         XSIMD_INLINE batch<T, A> reciprocal(const batch<T, A>& arg, requires_arch<sve>) noexcept
         {
-            return batch<T, A>(T(1)) / arg;
+            return svdiv_x(detail_sve::ptrue<T>(), batch<T, A>(T(1)), arg);
         }
 
         /******************************

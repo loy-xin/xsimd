@@ -38,7 +38,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <type_traits>
 
 #ifdef __APPLE__

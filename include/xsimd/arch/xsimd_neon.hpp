@@ -1833,11 +1833,14 @@ namespace xsimd
 
         // rsqrt: exact 1/sqrt (see sse2), replacing the vrsqrte
         // approximation for cross-architecture bit consistency.
+        // Calls kernel::div directly: gcc 10 refuses to inline the
+        // always_inline operator/ from inside another always_inline
+        // kernel on neon64 ("function not inlinable").
         // Defined after sqrt so unqualified lookup finds it.
         template <class A>
         XSIMD_INLINE batch<float, A> rsqrt(batch<float, A> const& arg, requires_arch<neon>) noexcept
         {
-            return batch<float, A>(1.f) / sqrt(arg, neon {});
+            return div(batch<float, A>(1.f), sqrt(arg, neon {}), neon {});
         }
 
         /********************
@@ -1889,12 +1892,15 @@ namespace xsimd
 
         // reciprocal: exact 1/x (div) so results are bit-identical across
         // architectures and with the scalar implementation.
+        // Calls kernel::div directly: gcc 10 refuses to inline the
+        // always_inline operator/ from inside another always_inline
+        // kernel on neon64 ("function not inlinable").
         template <class A>
         XSIMD_INLINE batch<float, A>
         reciprocal(const batch<float, A>& x,
                    kernel::requires_arch<neon>) noexcept
         {
-            return batch<float, A>(1.f) / x;
+            return div(batch<float, A>(1.f), x, neon {});
         }
 
         /**********

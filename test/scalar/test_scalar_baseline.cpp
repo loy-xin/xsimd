@@ -4,7 +4,6 @@
 #include <doctest/doctest.h>
 
 #include <complex>
-#include <cstddef>
 #include <limits>
 
 // ===========================================================================

@@ -242,6 +242,7 @@ TEST_SUITE("ScalarPredicates")
 
     TEST_CASE("ScalarMatchesBatch")
     {
+#if !defined(XSIMD_NO_SUPPORTED_ARCHITECTURE)
         // The scalar math kernels must produce the same results as the
         // SIMD batch kernels, lane by lane, for every math function that
         // has both a scalar and a batch implementation.
@@ -356,6 +357,10 @@ TEST_SUITE("ScalarPredicates")
         test_double([](auto v) { return xsimd::erf(v); }, -6., 6., "erf");
         test_double([](auto v) { return xsimd::erfc(v); }, -6., 6., "erfc");
 #endif
+        // Batch kernels are unavailable on scalar-only configurations
+        // (e.g. armv7 generic cross build), so the whole
+        // ScalarMatchesBatch case is compiled out there.
+#endif // XSIMD_NO_SUPPORTED_ARCHITECTURE
     }
 
     TEST_CASE("Classify")
