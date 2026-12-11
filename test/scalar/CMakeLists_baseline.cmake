@@ -43,6 +43,19 @@ function(xsimd_add_scalar_test tgt)
     endif()
     add_executable(${tgt} ${ARG_UNPARSED_ARGUMENTS})
     target_link_libraries(${tgt} PRIVATE xsimd)
+    # 32-bit x86 with GCC/Clang: doctest (2.5.x) pulls in <atomic> and the
+    # compiler emits __atomic_fetch_add_4 calls that are not satisfied by
+    # libgcc on i386; link libatomic when it is available.
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4
+       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|i[3-6]86|x86)$"
+       AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        find_library(XSIMD_ATOMIC_LIB_BASELINE atomic PATHS ${CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES} PATH_SUFFIXES 32)
+        if(XSIMD_ATOMIC_LIB_BASELINE)
+            target_link_libraries(${tgt} PRIVATE ${XSIMD_ATOMIC_LIB_BASELINE})
+        else()
+            target_link_libraries(${tgt} PRIVATE atomic)
+        endif()
+    endif()
     target_compile_features(${tgt} PRIVATE cxx_std_17)
     # Same architecture setup as test_xsimd in the parent directory, so
     # cross builds pass the right -march/-mfpu flags to these targets too.

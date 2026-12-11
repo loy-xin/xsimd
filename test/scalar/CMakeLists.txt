@@ -43,9 +43,16 @@ function(xsimd_add_scalar_test tgt)
     if(CMAKE_SIZEOF_VOID_P EQUAL 4
        AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|i[3-6]86|x86)$"
        AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-        find_library(XSIMD_ATOMIC_LIB atomic)
+        find_library(XSIMD_ATOMIC_LIB atomic PATHS ${CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES} PATH_SUFFIXES 32)
+        if(NOT XSIMD_ATOMIC_LIB)
+            # retry, ignoring the 64-bit-only system default
+            find_library(XSIMD_ATOMIC_LIB atomic HINTS ${CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES} PATH_SUFFIXES 32)
+        endif()
         if(XSIMD_ATOMIC_LIB)
             target_link_libraries(${tgt} PRIVATE ${XSIMD_ATOMIC_LIB})
+        else()
+            message(STATUS "${tgt}: libatomic not found; linking -latomic directly")
+            target_link_libraries(${tgt} PRIVATE atomic)
         endif()
     endif()
     target_compile_features(${tgt} PRIVATE cxx_std_17)
@@ -212,8 +219,9 @@ xsimd_get_target(XSIMD_SCALAR_HOST_ARCH)
 if(XSIMD_SCALAR_HOST_ARCH STREQUAL "x86_64" OR XSIMD_SCALAR_HOST_ARCH STREQUAL "x86_32")
     set(XSIMD_SCALAR_ARCHES avx2 avx512f)
 elseif(XSIMD_SCALAR_HOST_ARCH STREQUAL "arm64")
-    if(APPLE)
-        # Apple silicon CPUs (and Apple clang) have no SVE: native-only.
+    if(APPLE OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        # Apple silicon CPUs (and Apple clang) have no SVE, and MSVC has
+        # no SVE support at all: native-only (neon) in both cases.
         set(XSIMD_SCALAR_ARCHES neon)
     else()
         set(XSIMD_SCALAR_ARCHES neon sve)
