@@ -887,12 +887,12 @@ namespace xsimd
         return __builtin_exp10(x);
     }
 #elif defined(_WIN32)
+    // libm-free fallback for Windows as well: 10^x = exp(x * ln(10)),
+    // using the xsimd scalar math kernels (no libm call, no std::pow).
     template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
     XSIMD_INLINE T exp10(const T& x) noexcept
     {
-        // Very inefficient but other implementations give incorrect results
-        // on Windows
-        return std::pow(T(10), x);
+        return T(xsimd::scalar::exp(x * T(2.30258509299404568401799145468436421)));
     }
 #else
     // libm-free fallback for every other platform: 10^x = exp(x * ln(10)),

@@ -827,22 +827,28 @@ namespace xsimd
          * reciprocal *
          **************/
 
+        // reciprocal: exact 1/x (division), replacing the vrecpeq estimate
+        // so results are bit-identical across architectures (bit-exactness
+        // specification: no precision-drift approximations).
         template <class A>
         XSIMD_INLINE batch<double, A>
         reciprocal(const batch<double, A>& x,
                    kernel::requires_arch<neon64>) noexcept
         {
-            return vrecpeq_f64(x);
+            return batch<double, A>(1.) / x;
         }
 
         /********
          * rsqrt *
          ********/
 
+        // rsqrt: exact 1/sqrt, replacing the vrsqrteq estimate so results
+        // are bit-identical across architectures (bit-exactness
+        // specification: no precision-drift approximations).
         template <class A>
         XSIMD_INLINE batch<double, A> rsqrt(batch<double, A> const& rhs, requires_arch<neon64>) noexcept
         {
-            return vrsqrteq_f64(rhs);
+            return batch<double, A>(1.) / sqrt(rhs, neon64 {});
         }
 
         /********

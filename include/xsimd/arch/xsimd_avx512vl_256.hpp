@@ -980,13 +980,15 @@ namespace xsimd
             return incr_if(self, mask, common {});
         }
 
-        // reciprocal
+        // reciprocal: exact 1/x (division), replacing the rcp14 estimate so
+        // results are bit-identical across architectures (bit-exactness
+        // specification: no precision-drift approximations).
         template <class A>
         XSIMD_INLINE batch<float, A>
         reciprocal(batch<float, A> const& self,
                    kernel::requires_arch<avx512vl_256>) noexcept
         {
-            return _mm256_rcp14_ps(self);
+            return batch<float, A>(1.f) / self;
         }
 
         template <class A>
@@ -994,7 +996,7 @@ namespace xsimd
         reciprocal(batch<double, A> const& self,
                    kernel::requires_arch<avx512vl_256>) noexcept
         {
-            return _mm256_rcp14_pd(self);
+            return batch<double, A>(1.) / self;
         }
 
         // bitwise_and

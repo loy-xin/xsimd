@@ -112,6 +112,7 @@ This software is licensed under the BSD-3-Clause license. See the LICENSE file f
    :maxdepth: 1
 
    api/instr_macros
+   api/bit_exactness
    api/batch_index
    api/data_transfer
    api/arithmetic_index
