@@ -360,8 +360,7 @@ namespace
         for (double re : ReArray)                                                 \
             for (double im : ImArray)                                             \
             {                                                                     \
-                CAPTURE(re);                                                      \
-                CAPTURE(im);                                                      \
+                INFO(re << " , " << im);                                           \
                 std::complex<double> z(re, im);                                   \
                 CHECK_MESSAGE(close_to(xsimd::scalar::Func(z),                    \
                                        RefFunc(re, im), TolD),                    \

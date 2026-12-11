@@ -1171,12 +1171,12 @@ namespace xsimd
         template <class A>
         XSIMD_INLINE batch<float, A> div(batch<float, A> const& lhs, batch<float, A> const& rhs, requires_arch<neon>) noexcept
         {
-            alignas(batch<float, A>) float l[4], r[4], o[4];
-            lhs.store(l);
-            rhs.store(r);
+            alignas(16) float l[4], r[4], o[4];
+            lhs.store_aligned(l);
+            rhs.store_aligned(r);
             for (int i = 0; i < 4; ++i)
                 o[i] = l[i] / r[i];
-            return batch<float, A>::load(o);
+            return batch<float, A>::load_aligned(o);
         }
 
         /******
@@ -1826,11 +1826,11 @@ namespace xsimd
             // Exact libm sqrt, lane by lane: the previous vrsqrte-based
             // estimate was an approximation (breaking cross-architecture
             // bit consistency). aarch64 uses vsqrtq_f32.
-            alignas(batch<float, A>) float v[4], o[4];
-            arg.store(v);
+            alignas(16) float v[4], o[4];
+            arg.store_aligned(v);
             for (int i = 0; i < 4; ++i)
                 o[i] = std::sqrt(v[i]);
-            return batch<float, A>::load(o);
+            return batch<float, A>::load_aligned(o);
         }
 
         // rsqrt: exact 1/sqrt (see sse2), replacing the vrsqrte
