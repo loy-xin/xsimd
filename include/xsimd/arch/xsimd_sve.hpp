@@ -892,19 +892,20 @@ namespace xsimd
          * Floating-point arithmetic *
          *****************************/
 
-        // rsqrt: exact 1/sqrt (see sse2), replacing the svrsqrte
-        // approximation for cross-architecture bit consistency.
-        template <class A, class T, detail::enable_floating_point_t<T> = 0>
-        XSIMD_INLINE batch<T, A> rsqrt(batch<T, A> const& arg, requires_arch<sve>) noexcept
-        {
-            return batch<T, A>(T(1)) / sqrt(arg, sve {});
-        }
-
         // sqrt
         template <class A, class T, detail::enable_floating_point_t<T> = 0>
         XSIMD_INLINE batch<T, A> sqrt(batch<T, A> const& arg, requires_arch<sve>) noexcept
         {
             return svsqrt_x(detail_sve::ptrue<T>(), arg);
+        }
+
+        // rsqrt: exact 1/sqrt (see sse2), replacing the svrsqrte
+        // approximation for cross-architecture bit consistency.
+        // Defined after sqrt so unqualified lookup finds it.
+        template <class A, class T, detail::enable_floating_point_t<T> = 0>
+        XSIMD_INLINE batch<T, A> rsqrt(batch<T, A> const& arg, requires_arch<sve>) noexcept
+        {
+            return batch<T, A>(T(1)) / sqrt(arg, sve {});
         }
 
         // reciprocal: exact 1/x (div) so results are bit-identical across

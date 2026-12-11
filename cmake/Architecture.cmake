@@ -430,6 +430,13 @@ function(xsimd_target_set_arch target scope)
         xsimd_get_native_arch_flags(flags)
     elseif(arch STREQUAL "generic")
         set(flags)
+        # On wasm32 the generic xsimd arch still relies on the simd128
+        # feature (XSIMD_WITH_WASM), so cross builds with TARGET_ARCH=generic
+        # need -msimd128 just like the "wasm" arch.
+        xsimd_get_target(_generic_target_arch)
+        if(_generic_target_arch STREQUAL "wasm32")
+            set(flags "-msimd128")
+        endif()
     elseif(arch MATCHES "emulated")
         xsimd_get_emulated_arch_flags(flags "${arch}")
     elseif(target_arch STREQUAL "arm32")
