@@ -2431,10 +2431,16 @@ namespace xsimd
             // Bit-level negative test: on FTZ hardware (armv7 NEON without
             // VFP denormal support) the comparison x < 0 flushes -denorm_min
             // to -0 and reports false, sending (-denorm_min, 0) down the
-            // wrong branch. The sign bit never lies.
+            // wrong branch; and with -ffast-math a 0/1 bit pattern cast back
+            // to float is a denormal that the compiler may fold to zero.
+            // The sign bit never lies: test it in the integer domain and
+            // carry the boolean across via its bitmask.
             using int_type = std::conditional_t<std::is_same_v<T, float>, uint32_t, uint64_t>;
-            batch<int_type, A> sign_bit(batch<int_type, A>(sizeof(T) * 8 - 1));
-            auto x_is_neg = (bitwise_cast<T>(bitwise_cast<int_type>(x) >> sign_bit) != real_batch(0.));
+            using int_batch = batch<int_type, A>;
+            using int_bool = batch_bool<int_type, A>;
+            int_batch sign_bit(sizeof(T) * 8 - 1);
+            auto x_is_neg_int = (bitwise_cast<int_type>(x) >> sign_bit) != int_batch(0);
+            auto x_is_neg = batch_bool<T, A>::from_mask(x_is_neg_int.mask());
             auto cond = (fabs(x) > real_batch(4.) || fabs(y) > real_batch(4.));
             x = select(cond, x * 0.25, x * csqrt_scale_factor);
             y = select(cond, y * 0.25, y * csqrt_scale_factor);
