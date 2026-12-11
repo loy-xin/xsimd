@@ -2440,7 +2440,12 @@ namespace xsimd
                 T ze(0.);
                 bool y_is_zero = (y == ze);
                 bool x_is_zero = (x == ze);
-                bool x_is_neg = (x < ze);
+                // Bit-level negative test: x < 0 would flush -denorm_min to -0
+                // on FTZ hardware and report false (see the batch kernel).
+                using xi_type = std::conditional_t<std::is_same_v<T, float>, uint32_t, uint64_t>;
+                xi_type x_bits;
+                std::memcpy(&x_bits, &x, sizeof(x));
+                bool x_is_neg = (x_bits >> (sizeof(x) * 8 - 1)) != 0;
                 bool cond = (abs_scalar(x) > T(4.) || abs_scalar(y) > T(4.));
                 x = cond ? x * T(0.25) : x * csqrt_scale_factor;
                 y = cond ? y * T(0.25) : y * csqrt_scale_factor;

@@ -41,7 +41,7 @@ function(xsimd_add_scalar_test tgt)
     # compiler emits __atomic_fetch_add_4 calls that are not satisfied by
     # libgcc on i386; link libatomic when it is available.
     if(CMAKE_SIZEOF_VOID_P EQUAL 4
-       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|i[3-6]86|x86)$"
+       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^([xX]86_64|[aA][mM][dD]64|i[3-6]86|[xX]86)$"
        AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"
        AND NOT EMSCRIPTEN
        AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")

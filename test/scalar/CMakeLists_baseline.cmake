@@ -47,7 +47,7 @@ function(xsimd_add_scalar_test tgt)
     # compiler emits __atomic_fetch_add_4 calls that are not satisfied by
     # libgcc on i386; link libatomic when it is available.
     if(CMAKE_SIZEOF_VOID_P EQUAL 4
-       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|i[3-6]86|x86)$"
+       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^([xX]86_64|[aA][mM][dD]64|i[3-6]86|[xX]86)$"
        AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"
        AND NOT EMSCRIPTEN
        AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
@@ -238,8 +238,9 @@ xsimd_get_target(XSIMD_BASELINE_HOST_ARCH)
 if(XSIMD_BASELINE_HOST_ARCH STREQUAL "x86_64" OR XSIMD_BASELINE_HOST_ARCH STREQUAL "x86_32")
     set(XSIMD_BASELINE_ARCHES avx2 avx512f)
 elseif(XSIMD_BASELINE_HOST_ARCH STREQUAL "arm64")
-    if(APPLE)
-        # Apple silicon CPUs (and Apple clang) have no SVE.
+    if(APPLE OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        # Apple silicon CPUs (and Apple clang) have no SVE, and MSVC has
+        # no SVE support at all.
         set(XSIMD_BASELINE_ARCHES neon)
     else()
         set(XSIMD_BASELINE_ARCHES neon sve)
@@ -308,7 +309,7 @@ set(XSIMD_BASELINE_HAS_QUADMATH OFF)
 if(XSIMD_SCALAR_QUADMATH
    AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
    AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
-   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|i[3-6]86|x86)$"
+   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^([xX]86_64|[aA][mM][dD]64|i[3-6]86|[xX]86)$"
    AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # quadmath.h lives in the GCC internal include directory, which is not
     # on the default include path; find it first so the compile check can
