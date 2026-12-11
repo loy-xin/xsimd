@@ -196,6 +196,13 @@ namespace xsimd
             u = (u & i_type(0x80000000)) | h;
             batch_type T = ::xsimd::bitwise_cast<float>(u);
 
+#if !XSIMD_WITH_NEON || XSIMD_WITH_NEON64
+            // On arm32 NEON there is no batch<double, neon> register, so the
+            // double-precision Newton refinement below cannot be expressed;
+            // the lane-wise branch (further down) applies instead. On every
+            // other architecture the shared double-precision refinement is
+            // used, mirroring the scalar kernel statement by statement.
+            //
             // r = T*T*T; T = T*((double_t)x+x+r)/(x+r+r);  -- twice
             // (double_t)x + x: exact widening of x to double, then x+x
             // is the same double value on both sides.
@@ -226,6 +233,16 @@ namespace xsimd
             for (std::size_t i = 0; i < 2 * dsize; ++i)
                 fv[i] = static_cast<float>(tv[i]);
             batch_type res = batch_type::load_aligned(fv.data());
+#else
+            // arm32 NEON lane-wise fallback: run the very same shared
+            // scalar kernel (double-precision Newton inside) per lane.
+            // Identical bits to the scalar entry point by construction.
+            alignas(A::alignment()) std::array<float, batch_type::size> tmp;
+            self.store_aligned(tmp.data());
+            for (std::size_t i = 0; i < batch_type::size; ++i)
+                tmp[i] = ::xsimd::scalar::cbrt(tmp[i]);
+            batch_type res = batch_type::load_aligned(tmp.data());
+#endif
 
             // special/zero lanes: cbrt(NaN|inf) = x+x, cbrt(+-0) = +-0.
             // subnormal lanes already handled exactly (the 2^24 scaling
