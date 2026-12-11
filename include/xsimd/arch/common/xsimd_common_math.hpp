@@ -2421,6 +2421,14 @@ namespace xsimd
             real_batch y = z.imag();
             real_batch sqrt_x = sqrt(fabs(x));
             real_batch sqrt_hy = sqrt(0.5 * fabs(y));
+            // Decide the zero/sign branch cases before the rescaling below:
+            // scaling by a positive factor preserves sign and zero-ness only
+            // when denormals are honored; NEON-style flush-to-zero hardware
+            // would otherwise send (-denorm_min, 0) down the x >= 0 path.
+            real_batch ze(0.);
+            auto y_is_zero = (y == ze);
+            auto x_is_zero = (x == ze);
+            auto x_is_neg = (x < ze);
             auto cond = (fabs(x) > real_batch(4.) || fabs(y) > real_batch(4.));
             x = select(cond, x * 0.25, x * csqrt_scale_factor);
             y = select(cond, y * 0.25, y * csqrt_scale_factor);
@@ -2434,13 +2442,12 @@ namespace xsimd
             real_batch t = select(condxp, t0, r0);
             r = select(condxp, r0, t0);
             batch_type resg = select(y < real_batch(0.), batch_type(t, -r), batch_type(t, r));
-            real_batch ze(0.);
 
-            return select(y == ze,
-                          select(x < ze,
+            return select(y_is_zero,
+                          select(x_is_neg,
                                  batch_type(ze, copysign(sqrt_x, y)),
                                  batch_type(sqrt_x, y)),
-                          select(x == ze,
+                          select(x_is_zero,
                                  select(y > ze, batch_type(sqrt_hy, sqrt_hy), batch_type(sqrt_hy, -sqrt_hy)),
                                  resg));
         }

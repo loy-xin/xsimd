@@ -2434,6 +2434,13 @@ namespace xsimd
                 T y = z.imag();
                 T sqrt_x = sqrt_scalar(abs_scalar(x));
                 T sqrt_hy = sqrt_scalar(T(0.5) * abs_scalar(y));
+                // Branch decisions on the original x/y, before rescaling (see
+                // the batch kernel comment: rescaling can flush denormals to
+                // zero and change the branch on FTZ hardware).
+                T ze(0.);
+                bool y_is_zero = (y == ze);
+                bool x_is_zero = (x == ze);
+                bool x_is_neg = (x < ze);
                 bool cond = (abs_scalar(x) > T(4.) || abs_scalar(y) > T(4.));
                 x = cond ? x * T(0.25) : x * csqrt_scale_factor;
                 y = cond ? y * T(0.25) : y * csqrt_scale_factor;
@@ -2448,15 +2455,14 @@ namespace xsimd
                 T t = condxp ? t0 : r0;
                 r = condxp ? r0 : t0;
                 std::complex<T> resg = y < T(0.) ? std::complex<T>(t, -r) : std::complex<T>(t, r);
-                T ze(0.);
 
-                if (y == ze)
+                if (y_is_zero)
                 {
-                    if (x == ze)
+                    if (x_is_zero)
                         return std::complex<T>(ze, ze);
-                    return x < ze ? std::complex<T>(ze, sqrt_x) : std::complex<T>(sqrt_x, ze);
+                    return x_is_neg ? std::complex<T>(ze, sqrt_x) : std::complex<T>(sqrt_x, ze);
                 }
-                if (x == ze)
+                if (x_is_zero)
                     return y > ze ? std::complex<T>(sqrt_hy, sqrt_hy) : std::complex<T>(sqrt_hy, -sqrt_hy);
                 return resg;
             }

@@ -42,7 +42,9 @@ function(xsimd_add_scalar_test tgt)
     # libgcc on i386; link libatomic when it is available.
     if(CMAKE_SIZEOF_VOID_P EQUAL 4
        AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|i[3-6]86|x86)$"
-       AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+       AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"
+       AND NOT EMSCRIPTEN
+       AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
         find_library(XSIMD_ATOMIC_LIB atomic PATHS ${CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES} PATH_SUFFIXES 32)
         if(NOT XSIMD_ATOMIC_LIB)
             # retry, ignoring the 64-bit-only system default
