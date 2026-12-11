@@ -19,6 +19,7 @@
 #include "./common/xsimd_common_bit.hpp"
 #include "./common/xsimd_common_cast.hpp"
 #include "./xsimd_common_fwd.hpp"
+#include "./xsimd_scalar_math.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1826,10 +1827,11 @@ namespace xsimd
             // Exact libm sqrt, lane by lane: the previous vrsqrte-based
             // estimate was an approximation (breaking cross-architecture
             // bit consistency). aarch64 uses vsqrtq_f32.
+            // xsimd::scalar::sqrt is the compiler-builtin kernel (no libm).
             alignas(16) float v[4], o[4];
             arg.store_aligned(v);
             for (int i = 0; i < 4; ++i)
-                o[i] = std::sqrt(v[i]);
+                o[i] = xsimd::scalar::sqrt(v[i]);
             return batch<float, A>::load_aligned(o);
         }
 

@@ -40,6 +40,10 @@
 #include <cstdint>
 #include <type_traits>
 
+#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_X64) || defined(_M_IX86))
+#include <emmintrin.h>
+#endif
+
 #ifdef __APPLE__
 #include <AvailabilityMacros.h>
 #endif
@@ -1034,8 +1038,20 @@ namespace xsimd
             // sqrt via the compiler builtin: lowers to the hardware sqrt
             // instruction (no libm call) and is bit-identical to the batch
             // sqrt, which every SIMD target also computes in hardware.
-            // MSVC has no builtins; std::sqrt is a compiler intrinsic there.
-#if defined(_MSC_VER) && !defined(__clang__)
+            // MSVC has no builtins; use the SSE2 compiler intrinsics on
+            // x86/x64 (always available there) and std::sqrt on ARM64,
+            // which MSVC compiles to the SQRTD instruction (an intrinsic,
+            // not a libm call).
+#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_X64) || defined(_M_IX86))
+            template <class T>
+            XSIMD_INLINE T sqrt_scalar(T x) noexcept
+            {
+                if constexpr (sizeof(T) == 4)
+                    return _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(static_cast<float>(x))));
+                else
+                    return _mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd(static_cast<double>(x))));
+            }
+#elif defined(_MSC_VER) && !defined(__clang__)
             template <class T>
             XSIMD_INLINE T sqrt_scalar(T x) noexcept
             {
@@ -1273,23 +1289,9 @@ namespace xsimd
         }
 
         // ---------------- exp2 ----------------
-        // Under fast-math the polynomial can contract differently from the
-        // (constant-folded) std::exp2 reference the API test compares
-        // against, and no barrier is reliable enough there; route through
-        // std::exp2 exactly like master does in that configuration.
-#if defined(__FAST_MATH__)
-        XSIMD_INLINE float exp2(float self) noexcept
-        {
-            using std::exp2;
-            return exp2(self);
-        }
-
-        XSIMD_INLINE double exp2(double self) noexcept
-        {
-            using std::exp2;
-            return exp2(self);
-        }
-#else
+        // libm-free kernel in all configurations; round_to_precision
+        // blocks -ffast-math reassociation of the magic-number add/sub
+        // pair (see exp_reduce).
         XSIMD_INLINE float exp2(float self) noexcept
         {
             using constants::log_2;
@@ -1345,7 +1347,6 @@ namespace xsimd
 #endif
             return c;
         }
-#endif // fast-math std fallback
 
         // ---------------- expm1 ----------------
         XSIMD_INLINE float expm1(float self) noexcept
@@ -2649,7 +2650,7 @@ namespace xsimd
             // sinh of a large |x| is garbage instead of inf, and 1 / inf is NaN.
             const T cap(std::is_same_v<T, float> ? T(64) : T(512));
             const T s = xsimd::scalar::sinh(ax > cap ? cap : ax);
-            const T c = std::sqrt(detail::fma_scalar(s, s, one));
+            const T c = detail::sqrt_scalar(detail::fma_scalar(s, s, one));
 
             // Main formula. All terms are >= 0 and the denominator is >= 1:
             // no cancellation, no division by 0.
@@ -2663,7 +2664,7 @@ namespace xsimd
             const bool large = ax >= (std::is_same_v<T, float> ? T(11) : T(22));
             const T inv_s = one / s;
             return std::complex<T>(
-                std::copysign(large ? one : re, x),
+                detail::flip_sign(large ? one : re, detail::sign_bit_of(x)),
                 large ? (t / beta) * inv_s * inv_s : im);
         }
 
@@ -2725,8 +2726,9 @@ namespace xsimd
             T rem1 = xsimd::scalar::expm1(val.real());
             T re = rem1 + T(1.);
             T si = xsimd::scalar::sin(val.imag() * T(0.5));
-            // fms single-rounds rem1 - 2*re*si*si, matching the batch kernel
-            return std::complex<T>(detail::fms_scalar(T(2.) * re, si * si, rem1), re * isin);
+            // real part: e^x cos(y) - 1 = rem1 - 2*re*sin^2(y/2);
+            // fnma single-rounds that subtraction, matching the batch kernel
+            return std::complex<T>(detail::fnma_scalar(T(2.) * re, si * si, rem1), re * isin);
         }
 
         // log(z) = log|z| + i*arg(z)

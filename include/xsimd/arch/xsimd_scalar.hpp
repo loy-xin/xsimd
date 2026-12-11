@@ -895,15 +895,15 @@ namespace xsimd
         return std::pow(T(10), x);
     }
 #else
+    // libm-free fallback for every other platform: 10^x = exp(x * ln(10)),
+    // using the xsimd scalar math kernels (no libm call).
     XSIMD_INLINE float exp10(const float& x) noexcept
     {
-        const float ln10 = std::log(10.f);
-        return std::exp(ln10 * x);
+        return xsimd::scalar::exp(x * float(2.30258509299404568401799145468436421));
     }
     XSIMD_INLINE double exp10(const double& x) noexcept
     {
-        const double ln10 = std::log(10.);
-        return std::exp(ln10 * x);
+        return xsimd::scalar::exp(x * double(2.30258509299404568401799145468436421));
     }
 #endif
 

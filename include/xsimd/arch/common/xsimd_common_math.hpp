@@ -1078,8 +1078,9 @@ namespace xsimd
             real_batch rem1 = expm1(z.real());
             real_batch re = rem1 + 1.;
             real_batch si = sin(z.imag() * 0.5);
-            // fms single-rounds rem1 - 2*re*si*si, matching the scalar kernel
-            return { fms(real_batch(2.) * re, si * si, rem1), re * isin };
+            // real part: e^x cos(y) - 1 = rem1 - 2*re*sin^2(y/2);
+            // fnma single-rounds that subtraction, matching the scalar kernel
+            return { fnma(real_batch(2.) * re, si * si, rem1), re * isin };
         }
 
         // polar
@@ -2437,7 +2438,6 @@ namespace xsimd
             // carry the boolean across via its bitmask.
             using int_type = std::conditional_t<std::is_same_v<T, float>, uint32_t, uint64_t>;
             using int_batch = batch<int_type, A>;
-            using int_bool = batch_bool<int_type, A>;
             int_batch sign_bit(sizeof(T) * 8 - 1);
             auto x_is_neg_int = (bitwise_cast<int_type>(x) >> sign_bit) != int_batch(0);
             auto x_is_neg = batch_bool<T, A>::from_mask(x_is_neg_int.mask());
