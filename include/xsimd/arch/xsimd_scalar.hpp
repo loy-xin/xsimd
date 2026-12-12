@@ -859,53 +859,21 @@ namespace xsimd
         return !(x0 == x1);
     }
 
-#if defined(__APPLE__) && (MAC_OS_X_VERSION_MIN_REQUIRED > 1080)
+    // libm-free, bit-exact 10^x: all platforms forward to the scalar kernel
+    // in xsimd_scalar_math.hpp, which mirrors the batch exp10 kernel
+    // (compensated invlog10_2 / log10_2hi / log10_2lo reduction + horner
+    // approx), so scalar and batch results are bit-identical everywhere.
+    // (The former __exp10f / ::exp10 / __builtin_exp10 paths were removed:
+    // they are libm calls and can differ from the batch kernel in the last
+    // ulp.)
     XSIMD_INLINE float exp10(const float& x) noexcept
     {
-        return __exp10f(x);
+        return scalar::exp10(x);
     }
     XSIMD_INLINE double exp10(const double& x) noexcept
     {
-        return __exp10(x);
+        return scalar::exp10(x);
     }
-#elif defined(__GLIBC__)
-    XSIMD_INLINE float exp10(const float& x) noexcept
-    {
-        return ::exp10f(x);
-    }
-    XSIMD_INLINE double exp10(const double& x) noexcept
-    {
-        return ::exp10(x);
-    }
-#elif !defined(__clang__) && defined(__GNUC__) && (__GNUC__ >= 5)
-    XSIMD_INLINE float exp10(const float& x) noexcept
-    {
-        return __builtin_exp10f(x);
-    }
-    XSIMD_INLINE double exp10(const double& x) noexcept
-    {
-        return __builtin_exp10(x);
-    }
-#elif defined(_WIN32)
-    // libm-free fallback for Windows as well: 10^x = exp(x * ln(10)),
-    // using the xsimd scalar math kernels (no libm call, no std::pow).
-    template <class T, class = std::enable_if_t<std::is_scalar_v<T>>>
-    XSIMD_INLINE T exp10(const T& x) noexcept
-    {
-        return T(xsimd::scalar::exp(x * T(2.30258509299404568401799145468436421)));
-    }
-#else
-    // libm-free fallback for every other platform: 10^x = exp(x * ln(10)),
-    // using the xsimd scalar math kernels (no libm call).
-    XSIMD_INLINE float exp10(const float& x) noexcept
-    {
-        return xsimd::scalar::exp(x * float(2.30258509299404568401799145468436421));
-    }
-    XSIMD_INLINE double exp10(const double& x) noexcept
-    {
-        return xsimd::scalar::exp(x * double(2.30258509299404568401799145468436421));
-    }
-#endif
 
     // rsqrt: exact 1/sqrt, bit-identical with the batch implementations on
     // every architecture (they all compute an exact reciprocal of an exact

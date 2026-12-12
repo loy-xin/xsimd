@@ -35,7 +35,6 @@ Rules
    - ``std::sqrt`` on MSVC ARM64 (lowered to the SQRTD intrinsic);
    - ``__builtin_sqrt`` / ``__builtin_sqrtf`` (GCC/clang exact instruction
      selection);
-   - ``__exp10f`` (Apple), ``::exp10`` (glibc), ``__builtin_exp10`` (GCC).
 
    Adding a new exception requires a written justification that the call is
    bit-exact on every supported platform.
@@ -65,7 +64,8 @@ Verification
   every function (see ``test/``), and the scalar reference itself is checked
   against precomputed high-precision values.
 - Manual bit-exactness checks can be run with the verification programs kept
-  in ``/tmp/opencode`` (``fmci.cpp``, ``e2bs.cpp``, ``cexpm1c.cpp``) which
+  in ``/tmp/opencode`` (``fmci.cpp``, ``e2bs.cpp``, ``cexpm1c.cpp``,
+  ``e10.cpp``) which
   compare ``xsimd::scalar::`` and batch outputs bit-for-bit under
   g++/clang, with and without fast-math.
 
