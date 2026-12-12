@@ -839,8 +839,17 @@ namespace xsimd
         }
 
         /********
-         * rsqrt *
+         * sqrt / rsqrt *
          ********/
+
+        // sqrt is declared before rsqrt: rsqrt calls sqrt(rhs, neon64 {}),
+        // and gcc 10 (armv8) fails to resolve the two-phase lookup when the
+        // definition appears after the call site.
+        template <class A>
+        XSIMD_INLINE batch<double, A> sqrt(batch<double, A> const& rhs, requires_arch<neon64>) noexcept
+        {
+            return vsqrtq_f64(rhs);
+        }
 
         // rsqrt: exact 1/sqrt, replacing the vrsqrteq estimate so results
         // are bit-identical across architectures (bit-exactness
@@ -849,16 +858,6 @@ namespace xsimd
         XSIMD_INLINE batch<double, A> rsqrt(batch<double, A> const& rhs, requires_arch<neon64>) noexcept
         {
             return batch<double, A>(1.) / sqrt(rhs, neon64 {});
-        }
-
-        /********
-         * sqrt *
-         ********/
-
-        template <class A>
-        XSIMD_INLINE batch<double, A> sqrt(batch<double, A> const& rhs, requires_arch<neon64>) noexcept
-        {
-            return vsqrtq_f64(rhs);
         }
 
         /********************
