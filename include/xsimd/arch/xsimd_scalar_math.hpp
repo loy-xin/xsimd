@@ -95,7 +95,11 @@ namespace xsimd
             template <class T>
             XSIMD_INLINE void scalar_reassociation_barrier(T& x) noexcept
             {
-#if XSIMD_REASSOCIATIVE_MATH
+#if XSIMD_REASSOCIATIVE_MATH || (defined(__FLT_EVAL_METHOD__) && __FLT_EVAL_METHOD__ != 0)
+                // Also required under excess intermediate precision (x87,
+                // __FLT_EVAL_METHOD__ != 0): without a round-trip to T, the
+                // compensated reduction keeps extended-precision bits and
+                // diverges bitwise from the SIMD path (e.g. -m32 -mfpmath=387).
                 volatile T sink = x;
                 x = sink;
 #else
@@ -214,11 +218,28 @@ namespace xsimd
             template <class T>
             XSIMD_INLINE T round_to_precision(T v) noexcept
             {
-#if XSIMD_REASSOCIATIVE_MATH || (defined(__i386__) && !defined(__SSE2__)) || (defined(_M_IX86) && !defined(__SSE2__))
+#if XSIMD_REASSOCIATIVE_MATH || (defined(__FLT_EVAL_METHOD__) && __FLT_EVAL_METHOD__ != 0)
+                // __FLT_EVAL_METHOD__ != 0 covers x87 excess precision even
+                // when SSE2 is enabled (gcc -m32 defaults to -mfpmath=387
+                // regardless of -msse2), where intermediates are computed in
+                // extended precision and must be rounded back to T.
                 volatile T sink = v;
                 return sink;
 #else
                 return v;
+#endif
+            }
+
+            // In-place variant of round_to_precision, for rounding a value
+            // already held in a named variable (same conditions).
+            template <class T>
+            XSIMD_INLINE void round_to_precision_inplace(T& v) noexcept
+            {
+#if XSIMD_REASSOCIATIVE_MATH || (defined(__FLT_EVAL_METHOD__) && __FLT_EVAL_METHOD__ != 0)
+                volatile T sink = v;
+                v = sink;
+#else
+                (void)v;
 #endif
             }
 
@@ -326,12 +347,12 @@ namespace xsimd
 #else
                     T r = x * y + z;
                     // /fp:fast may contract or reassociate x*y+z (changing
-                    // its rounding); the batch kernels keep the exact
-                    // two-rounding form, so guard the fallback with the
-                    // barrier when one is available.
-#if XSIMD_REASSOCIATIVE_MATH && XSIMD_WITH_INLINE_ASM
-                    detail::scalar_reassociation_barrier(r);
-#endif
+                    // its rounding), and excess-precision targets (x87,
+                    // __FLT_EVAL_METHOD__ != 0) do not round x*y or the
+                    // sum to T at all; the batch kernels compute the exact
+                    // two-rounding form, so force the round-trip in both
+                    // cases.
+                    detail::round_to_precision_inplace(r);
                     return r;
 #endif
                 }
@@ -341,9 +362,7 @@ namespace xsimd
                     return __builtin_fma(x, y, z);
 #else
                     T r = x * y + z;
-#if XSIMD_REASSOCIATIVE_MATH && XSIMD_WITH_INLINE_ASM
-                    detail::scalar_reassociation_barrier(r);
-#endif
+                    detail::round_to_precision_inplace(r);
                     return r;
 #endif
                 }
@@ -839,6 +858,64 @@ namespace xsimd
                                                 0x3e66376972bea4d0ull>(t),
                                   x);
             }
+
+            // Mirror of exp_reduction<double, exp10_tag>.
+            XSIMD_INLINE double exp10_reduce(double a, double& x) noexcept
+            {
+                // |a| bounded by maxlog10 (~308); the 1.5 * 2^52 magic
+                // number rounds to nearest-even even for the largest k
+                // (see exp_reduce above). round_to_precision keeps
+                // -ffast-math / x87 from folding the round-trip away.
+                double kf = xsimd::constants::invlog10_2<double>() * a;
+                double k = detail::round_to_precision(kf + 6755399441055744.0) - 6755399441055744.0;
+                x = fma_scalar(-k, xsimd::constants::log10_2hi<double>(), a);
+                detail::scalar_reassociation_barrier(x);
+                x = fma_scalar(-k, xsimd::constants::log10_2lo<double>(), x);
+                return k;
+            }
+
+            XSIMD_INLINE double exp10_approx(double x) noexcept
+            {
+                // mirrors exp_reduction<double, exp10_tag>::approx
+                double xx = x * x;
+                double px = x * horner_scalar<double,
+                                               0x40a2b4798e134a01ull,
+                                               0x40796b7a050349e4ull,
+                                               0x40277d9474c55934ull,
+                                               0x3fa4fd75f3062dd4ull>(xx);
+                double x2 = px / (horner1_scalar<double,
+                                                  0x40a03f37650df6e2ull,
+                                                  0x4093e05eefd67782ull,
+                                                  0x405545fdce51ca08ull>(xx) - px);
+                return x2 + x2 + 1.;
+            }
+
+            // Mirror of exp_reduction<float, exp10_tag>.
+            XSIMD_INLINE float exp10_reduce(float a, float& x) noexcept
+            {
+                // |a| bounded by maxlog10 (~38), so |invlog10_2 * a| < 128:
+                // the 2^23 magic-number round-to-nearest-even applies (see
+                // exp_reduce above).
+                float kf = xsimd::constants::invlog10_2<float>() * a;
+                const float t2n = 12582912.0f;
+                float k = detail::round_to_precision(kf + t2n) - t2n;
+                x = fma_scalar(-k, xsimd::constants::log10_2hi<float>(), a);
+                detail::scalar_reassociation_barrier(x);
+                x -= k * xsimd::constants::log10_2lo<float>();
+                return k;
+            }
+
+            XSIMD_INLINE float exp10_approx(float x) noexcept
+            {
+                // mirrors ++(horner(x) * x)
+                return horner_scalar<float,
+                                     0x40135d8e,
+                                     0x4029a926,
+                                     0x400237da,
+                                     0x3f95eb4c,
+                                     0x3f0aacef,
+                                     0x3e54dff1>(x) * x + 1.f;
+            }
         }
 
         XSIMD_INLINE float exp(float self) noexcept
@@ -868,6 +945,70 @@ namespace xsimd
             c = self <= xsimd::constants::minlog<double>() ? 0. : detail::ldexp_scalar(c, static_cast<int64_t>(k));
 #ifndef __FAST_MATH__
             c = self >= xsimd::constants::maxlog<double>() ? detail::inf_scalar(double()) : c;
+#endif
+            return c;
+        }
+
+        // Mirror of detail::exp<exp10_tag>(batch<T>) (common_math.hpp):
+        // bit-exact scalar exp10 so every platform (Windows included)
+        // matches the batch kernel bitwise (e.g. 10^2 == 100 exactly).
+        XSIMD_INLINE float exp10(float self) noexcept
+        {
+            float x;
+            float k = detail::exp10_reduce(self, x);
+            // round_to_precision_inplace pins each step to float precision
+            // so x87 excess precision (__FLT_EVAL_METHOD__ != 0) cannot
+            // make the scalar path round differently from the batch one.
+            float h = detail::horner_scalar<float,
+                                            0x40135d8e,
+                                            0x4029a926,
+                                            0x400237da,
+                                            0x3f95eb4c,
+                                            0x3f0aacef,
+                                            0x3e54dff1>(x);
+            detail::round_to_precision_inplace(h);
+            x = h * x;
+            detail::round_to_precision_inplace(x);
+            x = x + 1.f;
+            detail::round_to_precision_inplace(x);
+            x = self <= xsimd::constants::minlog10<float>() ? 0.f : detail::ldexp_scalar(x, static_cast<int32_t>(k));
+            detail::round_to_precision_inplace(x);
+#ifndef __FAST_MATH__
+            x = self >= xsimd::constants::maxlog10<float>() ? detail::inf_scalar(float()) : x;
+#endif
+            return x;
+        }
+
+        XSIMD_INLINE double exp10(double self) noexcept
+        {
+            double x;
+            double k = detail::exp10_reduce(self, x);
+            // round_to_precision_inplace pins each step to double precision
+            // so x87 excess precision (__FLT_EVAL_METHOD__ != 0) cannot
+            // make the scalar path round differently from the batch one.
+            double xx = x * x;
+            detail::round_to_precision_inplace(xx);
+            double px = x * detail::horner_scalar<double,
+                                                  0x40a2b4798e134a01ull,
+                                                  0x40796b7a050349e4ull,
+                                                  0x40277d9474c55934ull,
+                                                  0x3fa4fd75f3062dd4ull>(xx);
+            detail::round_to_precision_inplace(px);
+            double den = detail::horner1_scalar<double,
+                                                0x40a03f37650df6e2ull,
+                                                0x4093e05eefd67782ull,
+                                                0x405545fdce51ca08ull>(xx) - px;
+            detail::round_to_precision_inplace(den);
+            double x2 = px / den;
+            detail::round_to_precision_inplace(x2);
+            double c = x2 + x2;
+            detail::round_to_precision_inplace(c);
+            c = c + 1.;
+            detail::round_to_precision_inplace(c);
+            c = self <= xsimd::constants::minlog10<double>() ? 0. : detail::ldexp_scalar(c, static_cast<int64_t>(k));
+            detail::round_to_precision_inplace(c);
+#ifndef __FAST_MATH__
+            c = self >= xsimd::constants::maxlog10<double>() ? detail::inf_scalar(double()) : c;
 #endif
             return c;
         }
@@ -2724,11 +2865,16 @@ namespace xsimd
         {
             T isin = xsimd::scalar::sin(val.imag());
             T rem1 = xsimd::scalar::expm1(val.real());
-            T re = rem1 + T(1.);
-            T si = xsimd::scalar::sin(val.imag() * T(0.5));
+            // round each intermediate to T: the batch kernel rounds after
+            // every SIMD instruction, and excess-precision targets (x87)
+            // would otherwise keep extra bits and diverge bitwise.
+            T re = detail::round_to_precision(rem1 + T(1.));
+            T si = xsimd::scalar::sin(detail::round_to_precision(val.imag() * T(0.5)));
+            T s2 = detail::round_to_precision(si * si);
             // real part: e^x cos(y) - 1 = rem1 - 2*re*sin^2(y/2);
             // fnma single-rounds that subtraction, matching the batch kernel
-            return std::complex<T>(detail::fnma_scalar(T(2.) * re, si * si, rem1), re * isin);
+            return std::complex<T>(detail::fnma_scalar(detail::round_to_precision(T(2.) * re), s2, rem1),
+                                   detail::round_to_precision(re * isin));
         }
 
         // log(z) = log|z| + i*arg(z)
